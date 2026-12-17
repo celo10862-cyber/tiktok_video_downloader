@@ -43,7 +43,7 @@ jobs:
 
       - name: Package unsigned IPA
         run: |
-          APP="build/DerivedData/Build/Products/Release-iphoneos/TikTokVideoDownloader.app"
+          APP="build/DerivedData/Build/Products/Release-iphoneos/TikTok Video Downloader.app"
           test -d "$APP"
           mkdir -p build/ipa/Payload
           cp -R "$APP" build/ipa/Payload/
