@@ -86,20 +86,35 @@ final class DownloaderModel: ObservableObject {
                     let mediaItems = payload["media"] as? [[String: Any]] ?? []
                     for item in mediaItems where (item["type"] as? String)?.lowercased() == "video" {
                         let variants = item["variants"] as? [[String: Any]] ?? []
-                        for variant in variants {
-                            guard let rawURL = variant["url"] as? String,
-                                  let url = URL(string: rawURL),
-                                  url.scheme?.lowercased() == "https" else { continue }
-                            let quality = variant["quality"] as? String ?? "Video"
-                            let dimensions: String
-                            if let width = variant["width"] as? Int, let height = variant["height"] as? Int {
-                                dimensions = " (\(width)x\(height))"
-                            } else { dimensions = "" }
-                            if !found.contains(where: { $0.url == url }) {
-                                found.append(DownloadOption(title: quality + dimensions, url: url))
-                            }
-                        }
-                    }
+        for variant in variants {
+            guard let quality = variant["quality"] as? String else { continue }
+
+            var downloadComponents = URLComponents(
+                string: "https://download-tktk-video.drummerduck.com/api/download"
+            )
+            downloadComponents?.queryItems = [
+                URLQueryItem(name: "url", value: value),
+                URLQueryItem(name: "quality", value: quality),
+                URLQueryItem(name: "n", value: "0")
+             ]
+
+    	    guard let downloadURL = downloadComponents?.url else { continue }
+
+            let dimensions: String
+            if let width = variant["width"] as? Int,
+                let height = variant["height"] as? Int {
+                dimensions = " (\(width)x\(height))"
+            } else {
+                dimensions = ""
+            }
+
+           if !found.contains(where: { $0.url == downloadURL }) {
+               found.append(
+                   DownloadOption(title: quality + dimensions, url: downloadURL)
+               )
+            }
+         }
+      }
                     self.options = found
                     self.status = found.isEmpty ? "No downloadable video variants found." : "Video ready. Choose a quality to download."
                 } catch {
