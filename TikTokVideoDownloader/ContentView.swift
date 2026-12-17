@@ -641,7 +641,7 @@ struct ContentView: View {
         .padding(.horizontal, 12)
         .padding(.top, 5)
         .background(ink.opacity(0.96))
-        .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.08)).frame(height: 1) }
+        .overlay(Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1), alignment: .top)
     }
 
     private var hero: some View {
