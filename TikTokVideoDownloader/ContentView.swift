@@ -369,7 +369,7 @@ final class DownloaderModel: ObservableObject {
 
             PHPhotoLibrary.shared().performChanges({
 
-                PHAssetChangeRequest.crpZEAWYtiB6bJ16NuLbGCc6CZ6jJdKfb63Video(
+                PHAssetChangeRequest.creationRequestForAssetFromVideo(
                     atFileURL: file.url
                 )
 
