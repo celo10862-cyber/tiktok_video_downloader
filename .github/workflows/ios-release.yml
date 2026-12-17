@@ -43,14 +43,14 @@ jobs:
 
       - name: Package unsigned IPA
         run: |
-          APP="build/DerivedData/Build/Products/Release-iphoneos/TikTok Video Downloader.app"
+          APP="build/DerivedData/Build/Products/Release-iphoneos/VOLT Media.app"
           test -d "$APP"
           mkdir -p build/ipa/Payload
           cp -R "$APP" build/ipa/Payload/
           cd build/ipa
-          zip -r ../../TikTokVideoDownloader-unsigned.ipa Payload
+          zip -r ../../VOLT-Media-unsigned.ipa Payload
           cd ../..
-          shasum -a 256 TikTokVideoDownloader-unsigned.ipa > TikTokVideoDownloader-unsigned.ipa.sha256
+          shasum -a 256 VOLT-Media-unsigned.ipa > VOLT-Media-unsigned.ipa.sha256
 
       - name: Create automatic version tag
         id: version
@@ -74,17 +74,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${{ steps.version.outputs.tag }}" \
-            TikTokVideoDownloader-unsigned.ipa \
-            TikTokVideoDownloader-unsigned.ipa.sha256 \
-            --title "TikTok Video Downloader ${{ steps.version.outputs.tag }}" \
+            VOLT-Media-unsigned.ipa \
+            VOLT-Media-unsigned.ipa.sha256 \
+            --title "VOLT Media ${{ steps.version.outputs.tag }}" \
             --generate-notes
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TikTokVideoDownloader-unsigned-ipa
+          name: VOLT-Media-unsigned-ipa
           path: |
-            TikTokVideoDownloader-unsigned.ipa
-            TikTokVideoDownloader-unsigned.ipa.sha256
+            VOLT-Media-unsigned.ipa
+            VOLT-Media-unsigned.ipa.sha256
           retention-days: 30
 

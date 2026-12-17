@@ -1,8 +1,10 @@
-﻿
+
 import SwiftUI
 import UIKit
 import AVKit
 import Photos
+import WebKit
+import MediaPlayer
 
 // MARK: - Models
 
@@ -143,15 +145,15 @@ final class DownloaderModel: ObservableObject {
                     let candidates: [(String?, String)] = [
                         (
                             payload["hdplay"] as? String,
-                            "HD â€¢ No watermark"
+                            "HD · No watermark"
                         ),
                         (
                             payload["play"] as? String,
-                            "Standard â€¢ No watermark"
+                            "Standard · No watermark"
                         ),
                         (
                             payload["wmplay"] as? String,
-                            "Standard â€¢ Watermarked"
+                            "Standard · Watermarked"
                         )
                     ]
 
@@ -457,454 +459,516 @@ final class DownloaderModel: ObservableObject {
     }
 }
 
-// MARK: - Main Interface
+import SwiftUI
+import AVKit
+import AVFoundation
 
-struct ContentView: View {
+final class YouTubeModel: ObservableObject {
+    @Published var link = ""
+    @Published var title = "Ready when you are"
+    @Published var status = "Paste a YouTube video or music URL."
+    @Published var embedURL: URL?
+    @Published var loading = false
 
-    @StateObject private var model = DownloaderModel()
-
-    @State private var shareURL: URL?
-    @State private var showShare = false
-
-    private let accent = Color(
-        red: 0.0,
-        green: 0.82,
-        blue: 0.86
-    )
-
-    private let backgroundColor = Color(
-        red: 0.035,
-        green: 0.045,
-        blue: 0.065
-    )
-
-    var body: some View {
-
-        NavigationView {
-            pageContent
+    func resolve() {
+        let raw = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: raw),
+              let host = url.host?.lowercased(),
+              ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "music.youtube.com"].contains(host) else {
+            status = "Enter a valid YouTube URL."
+            return
         }
-        .navigationViewStyle(StackNavigationViewStyle())
-    }
-
-    private var pageContent: some View {
-
-        ZStack {
-
-            backgroundColor.ignoresSafeArea()
-
-            ScrollView {
-
-                VStack(alignment: .leading, spacing: 18) {
-
-                    headerSection
-                    linkSection
-                    statusSection
-                    previewSection
-                    downloadSection
-                    savedFilesSection
-                    footerSection
-                }
-                .padding(18)
-            }
+        let id: String?
+        if host == "youtu.be" {
+            id = url.pathComponents.dropFirst().first
+        } else {
+            let parts = url.pathComponents
+            let markerIndex = parts.firstIndex(where: { $0 == "shorts" || $0 == "live" })
+            let pathID = markerIndex.flatMap { i in parts.indices.contains(i + 1) ? parts[i + 1] : nil }
+            id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "v" })?.value ?? pathID
         }
-        .navigationBarHidden(true)
-        .sheet(
-            isPresented: $showShare,
-            onDismiss: clearShareURL
-        ) {
-            shareSheetContent
+        guard let videoID = id, !videoID.isEmpty,
+              videoID.range(of: "^[A-Za-z0-9_-]{6,}$", options: .regularExpression) != nil,
+              let embed = URL(string: "https://www.youtube-nocookie.com/embed/\(videoID)?playsinline=1&controls=1&rel=0") else {
+            status = "Could not identify a playable YouTube video from this URL."
+            return
         }
-    }
-
-    // MARK: Header
-
-    private var headerSection: some View {
-
-        VStack(alignment: .leading, spacing: 8) {
-
-            HStack {
-
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(.system(size: 34, weight: .bold))
-                    .foregroundColor(accent)
-
-                Spacer()
-
-                Text("NATIVE iOS")
-                    .font(.caption.bold())
-                    .foregroundColor(accent)
-                    .padding(9)
-                    .background(Color.white.opacity(0.08))
-                    .cornerRadius(12)
-            }
-
-            Text("TikTok Downloader")
-                .font(.system(size: 30, weight: .bold, design: .rounded))
-                .foregroundColor(.white)
-
-            Text("Download and manage saved files in one place.")
-                .font(.subheadline)
-                .foregroundColor(.white.opacity(0.65))
-        }
-    }
-
-    // MARK: Link Input
-
-    private var linkSection: some View {
-
-        VStack(alignment: .leading, spacing: 12) {
-
-            Text("TIKTOK VIDEO LINK")
-                .font(.caption.bold())
-                .foregroundColor(.white.opacity(0.65))
-
-            HStack {
-
-                Image(systemName: "link")
-                    .foregroundColor(accent)
-
-                TextField(
-                    "Paste TikTok video URL",
-                    text: $model.link
-                )
-                .keyboardType(.URL)
-                .autocapitalization(.none)
-                .disableAutocorrection(true)
-                .foregroundColor(.white)
-
-                Button(action: pasteLink) {
-
-                    Image(systemName: "doc.on.clipboard")
-                        .foregroundColor(accent)
-                }
-            }
-            .padding(14)
-            .background(Color.white.opacity(0.07))
-            .cornerRadius(12)
-
-            Button(action: model.lookup) {
-
-                HStack {
-
-                    if model.loading {
-                        ProgressView()
-                            .accentColor(.black)
-                    } else {
-                        Image(systemName: "magnifyingglass")
-                    }
-
-                    Text(
-                        model.loading
-                            ? "Checking..."
-                            : "Find downloadable files"
-                    )
-                    .fontWeight(.semibold)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(accent)
-                .foregroundColor(.black)
-                .cornerRadius(12)
-            }
-            .disabled(
-                model.loading ||
-                model.link.trimmingCharacters(
-                    in: .whitespacesAndNewlines
-                ).isEmpty
-            )
-        }
-        .padding(16)
-        .background(Color.white.opacity(0.05))
-        .cornerRadius(18)
-    }
-
-    // MARK: Status
-
-    private var statusSection: some View {
-
-        VStack(alignment: .leading, spacing: 8) {
-
-            Label(
-                "STATUS",
-                systemImage: "info.circle"
-            )
-            .font(.caption.bold())
-            .foregroundColor(accent)
-
-            Text(model.status)
-                .font(.subheadline)
-                .foregroundColor(.white.opacity(0.8))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(15)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.05))
-        .cornerRadius(15)
-    }
-
-    // MARK: Preview
-
-    @ViewBuilder
-    private var previewSection: some View {
-
-        if let player = model.previewPlayer {
-
-            VStack(alignment: .leading, spacing: 10) {
-
-                Text("VIDEO PREVIEW")
-                    .font(.caption.bold())
-                    .foregroundColor(.white.opacity(0.65))
-
-                VideoPlayer(player: player)
-                    .frame(height: 240)
-                    .cornerRadius(14)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .stroke(
-                                Color.white.opacity(0.12),
-                                lineWidth: 1
-                            )
-                    )
-            }
-        }
-    }
-
-    // MARK: Download Options
-
-    @ViewBuilder
-    private var downloadSection: some View {
-
-        if !model.options.isEmpty {
-
-            VStack(alignment: .leading, spacing: 10) {
-
-                Text("AVAILABLE DOWNLOADS")
-                    .font(.caption.bold())
-                    .foregroundColor(.white.opacity(0.65))
-
-                ForEach(model.options) { option in
-                    downloadButton(for: option)
-                }
-            }
-        }
-    }
-
-    private func downloadButton(
-        for option: DownloadOption
-    ) -> some View {
-
-        Button(action: {
-            model.download(option)
-        }) {
-
-            HStack {
-
-                Image(systemName: "video.fill")
-
-                Text(option.title)
-                    .fontWeight(.medium)
-
-                Spacer()
-
-                if model.downloading == option.id {
-                    ProgressView()
-                        .accentColor(.black)
-                } else {
-                    Image(systemName: "arrow.down.to.line")
-                }
-            }
-            .foregroundColor(.black)
-            .padding(14)
-            .background(accent)
-            .cornerRadius(12)
-        }
-        .disabled(model.downloading != nil)
-    }
-
-    // MARK: Saved Files
-
-    private var savedFilesSection: some View {
-
-        VStack(alignment: .leading, spacing: 12) {
-
-            HStack {
-
-                Label(
-                    "SAVED FILES",
-                    systemImage: "folder.fill"
-                )
-                .font(.caption.bold())
-                .foregroundColor(.white.opacity(0.7))
-
-                Spacer()
-
-                Button(
-                    "Refresh",
-                    action: model.refreshFiles
-                )
-                .font(.caption)
-                .foregroundColor(accent)
-            }
-
-            if model.files.isEmpty {
-
-                Text("Downloaded videos will appear here.")
-                    .font(.subheadline)
-                    .foregroundColor(.white.opacity(0.55))
-
-            } else {
-
-                ForEach(model.files) { file in
-                    savedFileRow(file)
-                }
-            }
-
-            Text(
-                "Files â†’ On My iPhone â†’ TikTok Video Downloader â†’ Downloads"
-            )
-            .font(.caption)
-            .foregroundColor(.white.opacity(0.5))
-        }
-        .padding(16)
-        .background(Color.white.opacity(0.05))
-        .cornerRadius(18)
-    }
-
-    private func savedFileRow(
-        _ file: SavedFile
-    ) -> some View {
-
-        VStack(alignment: .leading, spacing: 9) {
-
-            HStack {
-
-                Image(systemName: "film")
-                    .foregroundColor(accent)
-
-                Text(file.name)
-                    .font(.subheadline)
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-
-                Spacer(minLength: 4)
-
-                Button(action: {
-                    model.play(file)
-                }) {
-
-                    Image(systemName: "play.circle.fill")
-                        .foregroundColor(accent)
-                }
-                .accessibilityLabel("Play \(file.name)")
-
-                Button(action: {
-                    share(file.url)
-                }) {
-
-                    Image(systemName: "square.and.arrow.up")
-                        .foregroundColor(accent)
-                }
-                .accessibilityLabel("Share \(file.name)")
-            }
-
-            Button(action: {
-                model.saveToPhotos(file)
-            }) {
-
-                HStack(spacing: 7) {
-
-                    if model.savingToPhotos == file.url {
-
-                        ProgressView()
-                            .accentColor(accent)
-
-                    } else {
-
-                        Image(
-                            systemName: "photo.on.rectangle.angled"
-                        )
-                    }
-
-                    Text(
-                        model.savingToPhotos == file.url
-                            ? "Saving to Photos..."
-                            : "Save to Photos"
-                    )
-
-                    Spacer()
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundColor(accent)
-            }
-            .disabled(model.savingToPhotos != nil)
-        }
-        .padding(11)
-        .background(Color.white.opacity(0.055))
-        .cornerRadius(10)
-    }
-
-    // MARK: Footer
-
-    private var footerSection: some View {
-
-        Text(
-            "Use only public content you own or have permission to save. Video links are provided by TikWM over HTTPS."
-        )
-        .font(.caption2)
-        .foregroundColor(.white.opacity(0.45))
-    }
-
-    // MARK: Share Sheet
-
-    @ViewBuilder
-    private var shareSheetContent: some View {
-
-        if let url = shareURL {
-            ShareSheet(items: [url])
-        }
-    }
-
-    // MARK: Clipboard
-
-    private func pasteLink() {
-
-        if let text = UIPasteboard.general.string {
-            model.link = text
-        }
-    }
-
-    // MARK: Sharing
-
-    private func share(_ url: URL) {
-
-        shareURL = url
-        showShare = true
-    }
-
-    private func clearShareURL() {
-
-        shareURL = nil
+        embedURL = embed
+        title = "YouTube video"
+        status = "Opened in YouTube's official embedded player. Playback and PiP depend on YouTube and iOS support."
     }
 }
 
-// MARK: - UIKit Share Sheet
+struct YouTubeEmbedView: UIViewRepresentable {
+    let url: URL
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        view.isOpaque = false
+        view.backgroundColor = .black
+        view.scrollView.isScrollEnabled = false
+        view.load(URLRequest(url: url))
+        return view
+    }
+    func updateUIView(_ view: WKWebView, context: Context) {
+        if view.url != url { view.load(URLRequest(url: url)) }
+    }
+}
 
-struct ShareSheet: UIViewControllerRepresentable {
+struct VOLTPlayerView: UIViewControllerRepresentable {
+    let player: AVPlayer
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        controller.player = player
+        controller.showsPlaybackControls = true
+        controller.allowsPictureInPicturePlayback = true
+        controller.canStartPictureInPictureAutomaticallyFromInline = true
+        controller.videoGravity = .resizeAspect
+        return controller
+    }
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        if controller.player !== player { controller.player = player }
+    }
+}
 
-    let items: [Any]
+private enum VOLTTab: String, CaseIterable {
+    case tiktok = "TikTok"
+    case youtube = "YouTube"
+    case player = "Player"
+    case library = "Library"
 
-    func makeUIViewController(
-        context: Context
-    ) -> UIActivityViewController {
+    var icon: String {
+        switch self {
+        case .tiktok: return "arrow.down.to.line"
+        case .youtube: return "play.rectangle.fill"
+        case .player: return "waveform"
+        case .library: return "square.stack.fill"
+        }
+    }
+}
 
-        UIActivityViewController(
-            activityItems: items,
-            applicationActivities: nil
-        )
+struct ContentView: View {
+    @StateObject private var model = DownloaderModel()
+    @StateObject private var youtube = YouTubeModel()
+    @State private var tab: VOLTTab = .youtube
+    @State private var shareURL: URL?
+    @State private var showShare = false
+
+    private let cyan = Color(red: 0.10, green: 0.92, blue: 0.98)
+    private let violet = Color(red: 0.62, green: 0.30, blue: 1.0)
+    private let pink = Color(red: 1.0, green: 0.20, blue: 0.66)
+    private let ink = Color(red: 0.025, green: 0.035, blue: 0.075)
+
+    var body: some View {
+        ZStack {
+            background
+            VStack(spacing: 0) {
+                topBar
+                Group {
+                    switch tab {
+                    case .tiktok: tiktokPage
+                    case .youtube: youtubePage
+                    case .player: playerPage
+                    case .library: libraryPage
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                bottomBar
+            }
+        }
+        .preferredColorScheme(.dark)
+        .sheet(isPresented: $showShare, onDismiss: { shareURL = nil }) {
+            if let url = shareURL { ShareSheet(items: [url]) }
+        }
+        .onAppear {
+            configureAudioSession()
+        }
     }
 
-    func updateUIViewController(
-        _ controller: UIActivityViewController,
-        context: Context
-    ) {}
+    private var background: some View {
+        ZStack {
+            ink.ignoresSafeArea()
+            Circle().fill(cyan.opacity(0.13)).frame(width: 280, height: 280).blur(radius: 90).offset(x: -150, y: -330)
+            Circle().fill(violet.opacity(0.16)).frame(width: 320, height: 320).blur(radius: 100).offset(x: 170, y: 120)
+            Circle().fill(pink.opacity(0.08)).frame(width: 240, height: 240).blur(radius: 90).offset(x: -140, y: 500)
+        }
+        .ignoresSafeArea()
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [cyan, violet], startPoint: .topLeading, endPoint: .bottomTrailing))
+                Image(systemName: "bolt.fill").font(.system(size: 20, weight: .black)).foregroundColor(.black)
+            }
+            .frame(width: 42, height: 42)
+            .shadow(color: cyan.opacity(0.45), radius: 12)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("V O L T").font(.system(size: 18, weight: .black, design: .rounded)).foregroundColor(.white)
+                Text("MEDIA // NEON PLAYER").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1.5).foregroundColor(cyan)
+            }
+            Spacer()
+            Image(systemName: "waveform")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundColor(cyan)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 4) {
+            ForEach(VOLTTab.allCases, id: \.self) { item in
+                Button { withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { tab = item } } label: {
+                    VStack(spacing: 5) {
+                        Image(systemName: item.icon).font(.system(size: 17, weight: .semibold))
+                        Text(item.rawValue.uppercased()).font(.system(size: 8, weight: .heavy, design: .rounded)).tracking(0.7)
+                    }
+                    .foregroundColor(tab == item ? cyan : .white.opacity(0.43))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(tab == item ? cyan.opacity(0.10) : .clear)
+                    .overlay(alignment: .top) {
+                        if tab == item { Capsule().fill(cyan).frame(width: 26, height: 2).shadow(color: cyan, radius: 7) }
+                    }
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 5)
+        .background(ink.opacity(0.96))
+        .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.08)).frame(height: 1) }
+    }
+
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("NEXT-GEN MEDIA HUB").font(.system(size: 9, weight: .black, design: .monospaced)).tracking(2).foregroundColor(cyan)
+                Spacer()
+                HStack(spacing: 5) { Circle().fill(Color.green).frame(width: 6, height: 6); Text("SYSTEM ONLINE").font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundColor(.white.opacity(0.6)) }
+            }
+            Text("YOUR MEDIA.\nYOUR UNIVERSE.")
+                .font(.system(size: 31, weight: .black, design: .rounded))
+                .tracking(-1)
+                .foregroundColor(.white)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Stream it. Save it. Take it anywhere.")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.white.opacity(0.58))
+            HStack(spacing: 7) {
+                featurePill("4K READY", icon: "4k.tv", tint: cyan)
+                featurePill("BACKGROUND", icon: "headphones", tint: violet)
+                featurePill("YOUR LIBRARY", icon: "square.stack", tint: pink)
+            }
+            .padding(.top, 4)
+        }
+        .padding(18)
+        .background(
+            ZStack(alignment: .topTrailing) {
+                RoundedRectangle(cornerRadius: 24).fill(LinearGradient(colors: [Color(red: 0.07, green: 0.14, blue: 0.24), Color(red: 0.12, green: 0.07, blue: 0.24), Color(red: 0.06, green: 0.07, blue: 0.14)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                Circle().stroke(cyan.opacity(0.18), lineWidth: 1).frame(width: 170).offset(x: 45, y: -58)
+                Circle().stroke(violet.opacity(0.18), lineWidth: 1).frame(width: 125).offset(x: 23, y: -35)
+                Image(systemName: "waveform.path").font(.system(size: 80, weight: .ultraLight)).foregroundColor(cyan.opacity(0.13)).rotationEffect(.degrees(-12)).offset(x: -12, y: 15)
+            }
+        )
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(LinearGradient(colors: [cyan.opacity(0.45), violet.opacity(0.35), .white.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+        .shadow(color: violet.opacity(0.16), radius: 22, y: 10)
+    }
+
+    private func featurePill(_ title: String, icon: String, tint: Color) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon).font(.system(size: 8, weight: .bold))
+            Text(title).font(.system(size: 7, weight: .heavy, design: .monospaced))
+        }
+        .foregroundColor(tint)
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .background(tint.opacity(0.10))
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(tint.opacity(0.25), lineWidth: 0.7))
+    }
+
+    private var youtubePage: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 17) {
+                hero
+                HStack {
+                    sectionTitle("YOUTUBE STREAM", subtitle: "VIDEO • MUSIC • ON-DEMAND")
+                    Spacer()
+                    Text("ON-DEVICE PLAYER").font(.system(size: 8, weight: .black, design: .monospaced)).foregroundColor(violet)
+                }
+                neonInput(text: $youtube.link, placeholder: "Paste YouTube video / music URL", icon: "link")
+                Button { youtube.resolve() } label: {
+                    HStack(spacing: 9) {
+                        if youtube.loading { ProgressView().tint(.black) } else { Image(systemName: "sparkles") }
+                        Text(youtube.loading ? "OPENING PLAYER" : "OPEN VIDEO")
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                    }
+                    .font(.system(size: 12, weight: .black, design: .rounded)).tracking(1)
+                    .foregroundColor(.black).padding(16)
+                    .background(LinearGradient(colors: [cyan, Color(red: 0.30, green: 0.76, blue: 1)], startPoint: .leading, endPoint: .trailing))
+                    .clipShape(RoundedRectangle(cornerRadius: 15))
+                    .shadow(color: cyan.opacity(0.28), radius: 15, y: 5)
+                }
+                .disabled(youtube.loading || youtube.link.isEmpty)
+                statusCard(youtube.status, tint: cyan)
+                if let embed = youtube.embedURL {
+                    VStack(alignment: .leading, spacing: 10) {
+                        sectionTitle("NOW STREAMING", subtitle: "OFFICIAL YOUTUBE PLAYER")
+                        YouTubeEmbedView(url: embed)
+                            .frame(height: 245)
+                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(cyan.opacity(0.35), lineWidth: 1))
+                    }
+                }
+                HStack(spacing: 12) {
+                    featureTile("BACKGROUND", detail: "Audio continues", icon: "headphones", color: violet)
+                    featureTile("PICTURE-IN-PICTURE", detail: "Floating video", icon: "pip", color: pink)
+                }
+                Text("YouTube opens through its official embedded player. This no-server build does not extract or download YouTube streams. Background playback and PiP are controlled by YouTube, the media source, and iOS.")
+                    .font(.system(size: 9)).foregroundColor(.white.opacity(0.38)).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 18).padding(.top, 5).padding(.bottom, 22)
+        }
+    }
+
+    private var tiktokPage: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("TIKTOK // DOWNLOADER").font(.system(size: 9, weight: .black, design: .monospaced)).tracking(1.8).foregroundColor(pink)
+                        Text("Capture the moment.").font(.system(size: 27, weight: .black, design: .rounded)).foregroundColor(.white)
+                        Text("Your existing TikTok workflow, upgraded.").font(.system(size: 11)).foregroundColor(.white.opacity(0.5))
+                    }
+                    Spacer()
+                    Image(systemName: "music.note").font(.system(size: 34, weight: .bold)).foregroundColor(cyan).shadow(color: pink.opacity(0.5), radius: 14)
+                }
+                neonInput(text: $model.link, placeholder: "Paste TikTok video URL", icon: "link", paste: {
+                    if let value = UIPasteboard.general.string { model.link = value }
+                })
+                Button { model.lookup() } label: {
+                    HStack {
+                        if model.loading { ProgressView().tint(.black) } else { Image(systemName: "bolt.fill") }
+                        Text(model.loading ? "SCANNING TIKTOK" : "FIND VIDEO")
+                        Spacer()
+                        Image(systemName: "arrow.down.circle.fill").font(.system(size: 18))
+                    }
+                    .font(.system(size: 12, weight: .black, design: .rounded)).tracking(1)
+                    .foregroundColor(.black).padding(16)
+                    .background(LinearGradient(colors: [pink, violet], startPoint: .leading, endPoint: .trailing))
+                    .clipShape(RoundedRectangle(cornerRadius: 15))
+                    .shadow(color: pink.opacity(0.27), radius: 14, y: 5)
+                }
+                .disabled(model.loading || model.link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                statusCard(model.status, tint: pink)
+                if let player = model.previewPlayer {
+                    VStack(alignment: .leading, spacing: 9) {
+                        sectionTitle("VIDEO PREVIEW", subtitle: "LOCAL PLAYBACK")
+                        VideoPlayer(player: player).frame(height: 215).clipShape(RoundedRectangle(cornerRadius: 18))
+                    }
+                }
+                if !model.options.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        sectionTitle("DOWNLOAD QUALITY", subtitle: "SELECT YOUR VERSION")
+                        ForEach(model.options) { option in
+                            Button { model.download(option) } label: {
+                                HStack {
+                                    Image(systemName: "video.fill").foregroundColor(pink)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(option.title).font(.system(size: 12, weight: .bold)).foregroundColor(.white)
+                                        Text("MP4 • Save to device").font(.system(size: 9)).foregroundColor(.white.opacity(0.42))
+                                    }
+                                    Spacer()
+                                    if model.downloading == option.id { ProgressView().tint(pink) } else { Image(systemName: "arrow.down.to.line").foregroundColor(cyan) }
+                                }
+                                .padding(14).voltCard()
+                            }
+                            .disabled(model.downloading != nil)
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    sectionTitle("YOUR TIKTOK FILES", subtitle: "\(model.files.count) SAVED ITEMS")
+                    if model.files.isEmpty { emptyState("Your downloaded TikTok videos appear here.", icon: "film") }
+                    else {
+                        ForEach(model.files.prefix(5)) { file in
+                            fileRow(file)
+                        }
+                    }
+                }
+                Text("Only save content you own or have permission to use. TikWM is an independent third-party provider.")
+                    .font(.system(size: 9)).foregroundColor(.white.opacity(0.38))
+            }
+            .padding(.horizontal, 18).padding(.top, 5).padding(.bottom, 22)
+        }
+    }
+
+    private var playerPage: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                sectionTitle("NOW PLAYING", subtitle: "YOUR PERSONAL MEDIA DECK")
+                if let embed = youtube.embedURL {
+                    YouTubeEmbedView(url: embed).frame(height: 255).clipShape(RoundedRectangle(cornerRadius: 20))
+                    Text(youtube.title).font(.system(size: 19, weight: .bold, design: .rounded)).foregroundColor(.white)
+                    Text(youtube.status).font(.system(size: 11)).foregroundColor(cyan)
+                } else if let player = model.previewPlayer {
+                    VOLTPlayerView(player: player).frame(height: 255).clipShape(RoundedRectangle(cornerRadius: 20))
+                    Text("TikTok preview").font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                } else {
+                    emptyState("Start a stream or play a saved file. Your player will appear here.", icon: "waveform")
+                }
+                HStack(spacing: 12) {
+                    featureTile("BACKGROUND AUDIO", detail: "Lock-screen controls", icon: "headphones", color: cyan)
+                    featureTile("FLOATING VIDEO", detail: "Picture-in-Picture", icon: "pip", color: violet)
+                }
+            }
+            .padding(18)
+        }
+    }
+
+    private var libraryPage: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 14) {
+                sectionTitle("MEDIA LIBRARY", subtitle: "ALL LOCAL DOWNLOADS")
+                HStack(spacing: 10) {
+                    statCard("\(model.files.count)", label: "TIKTOK FILES", tint: pink)
+                    statCard(youtube.embedURL == nil ? "0" : "1", label: "YT PLAYER", tint: cyan)
+                }
+                if model.files.isEmpty { emptyState("Your local media library is empty. Download something to get started.", icon: "square.stack") }
+                else {
+                    ForEach(model.files) { file in fileRow(file) }
+                }
+                Text("Files are stored in the app's Documents/Downloads folder and are visible in the iOS Files app.")
+                    .font(.system(size: 10)).foregroundColor(.white.opacity(0.42))
+            }
+            .padding(18)
+        }
+        .onAppear { model.refreshFiles() }
+    }
+
+
+    private func neonInput(text: Binding<String>, placeholder: String, icon: String, paste: (() -> Void)? = nil) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).foregroundColor(cyan)
+            TextField(placeholder, text: text)
+                .keyboardType(.URL).autocapitalization(.none).disableAutocorrection(true)
+                .font(.system(size: 12, weight: .medium)).foregroundColor(.white)
+            if let paste = paste {
+                Button(action: paste) { Text("PASTE").font(.system(size: 9, weight: .black)).foregroundColor(cyan) }
+            }
+        }
+        .padding(15)
+        .background(Color.white.opacity(0.055))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(cyan.opacity(0.28), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func statusCard(_ message: String, tint: Color) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "waveform.path.ecg").foregroundColor(tint).padding(.top, 1)
+            Text(message).font(.system(size: 11, weight: .medium)).foregroundColor(.white.opacity(0.72)).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(13).voltCard()
+    }
+
+    private func sectionTitle(_ title: String, subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title.uppercased()).font(.system(size: 13, weight: .black, design: .rounded)).foregroundColor(.white).lineLimit(2)
+            Text(subtitle).font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1.2).foregroundColor(cyan.opacity(0.75))
+        }
+    }
+
+    private func featureTile(_ title: String, detail: String, icon: String, color: Color) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundColor(color)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 8, weight: .black, design: .monospaced)).foregroundColor(.white)
+                Text(detail).font(.system(size: 8)).foregroundColor(.white.opacity(0.48))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(12).voltCard()
+    }
+
+    private func statCard(_ value: String, label: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(value).font(.system(size: 25, weight: .black, design: .rounded)).foregroundColor(tint)
+            Text(label).font(.system(size: 8, weight: .black, design: .monospaced)).foregroundColor(.white.opacity(0.5))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(14).voltCard()
+    }
+
+    private func fileRow(_ file: SavedFile) -> some View {
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [violet.opacity(0.25), cyan.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                Image(systemName: "film").foregroundColor(cyan)
+            }.frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(file.name).font(.system(size: 10, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                Text("LOCAL MEDIA FILE").font(.system(size: 7, weight: .bold, design: .monospaced)).foregroundColor(.white.opacity(0.4))
+            }
+            Spacer(minLength: 3)
+            Button { model.play(file); tab = .player } label: { Image(systemName: "play.circle.fill").font(.system(size: 21)).foregroundColor(cyan) }
+            Button { shareURL = file.url; showShare = true } label: { Image(systemName: "square.and.arrow.up").font(.system(size: 16)).foregroundColor(violet) }
+            if ["mp4", "mov", "m4v"].contains(file.url.pathExtension.lowercased()) {
+                Button { model.saveToPhotos(file) } label: { Image(systemName: "photo.badge.plus").font(.system(size: 16)).foregroundColor(pink) }
+            }
+        }
+        .padding(10).voltCard()
+    }
+
+    private func emptyState(_ text: String, icon: String) -> some View {
+        VStack(spacing: 9) {
+            Image(systemName: icon).font(.system(size: 30, weight: .light)).foregroundColor(cyan.opacity(0.7))
+            Text(text).font(.system(size: 11)).foregroundColor(.white.opacity(0.48)).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity).padding(26).voltCard()
+    }
+
+    private func playerAction(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon).font(.system(size: 10, weight: .black)).foregroundColor(cyan).frame(maxWidth: .infinity).padding(13).background(cyan.opacity(0.10)).clipShape(RoundedRectangle(cornerRadius: 11))
+        }
+    }
+
+    private func configureAudioSession() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [.allowAirPlay, .allowBluetoothA2DP])
+            try session.setActive(true)
+        } catch { print("Audio session configuration failed: \(error)") }
+        let commands = MPRemoteCommandCenter.shared()
+        commands.playCommand.isEnabled = true
+        commands.pauseCommand.isEnabled = true
+        commands.togglePlayPauseCommand.isEnabled = true
+        commands.playCommand.addTarget { _ in
+            DispatchQueue.main.async { self.model.previewPlayer?.play() }
+            return .success
+        }
+        commands.pauseCommand.addTarget { _ in
+            DispatchQueue.main.async { self.model.previewPlayer?.pause() }
+            return .success
+        }
+        commands.togglePlayPauseCommand.addTarget { _ in
+            DispatchQueue.main.async {
+                guard let player = self.model.previewPlayer else { return }
+                if player.timeControlStatus == .playing { player.pause() } else { player.play() }
+            }
+            return .success
+        }
+    }
+}
+
+private extension View {
+    func voltCard() -> some View {
+        self.background(Color.white.opacity(0.055))
+            .overlay(RoundedRectangle(cornerRadius: 15).stroke(LinearGradient(colors: [.white.opacity(0.14), .white.opacity(0.035)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 15))
+    }
 }
