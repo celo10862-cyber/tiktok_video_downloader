@@ -112,57 +112,72 @@ final class DownloaderModel: ObservableObject {
     func download(_ option: DownloadOption) {
         guard downloading == nil else { return }
         downloading = option.id
-        status = "Downloading \(option.title)…"
+        status = "Downloading \(option.title)â€¦"
+
         var request = URLRequest(url: option.url)
         request.timeoutInterval = 120
         request.setValue("video/*,application/octet-stream;q=0.9,*/*;q=0.5", forHTTPHeaderField: "Accept")
 
-        URLSession.shared.downloadTask(with: request) { [weak self] temp, response, error in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.downloading = nil
-                if let error = error {
-                    self.status = "Download failed: \(error.localizedDescription)"
-                    return
+        URLSession.shared.downloadTask(with: request) { [weak self] tempURL, response, error in
+            guard let self = self else { return }
+
+            let result: Result<URL, Error>
+
+            do {
+                if let error = error { throw error }
+                guard let tempURL = tempURL,
+                      let http = response as? HTTPURLResponse else {
+                    throw NSError(domain: "TikTokDownloader", code: 1,
+                                  userInfo: [NSLocalizedDescriptionKey: "No valid download response."])
                 }
-                guard let temp = temp, let http = response as? HTTPURLResponse else {
-                    self.status = "No valid download response was returned."
-                    return
-                }
+
                 guard (200...299).contains(http.statusCode) else {
-                    self.status = "Download server returned HTTP \(http.statusCode)."
-                    return
+                    throw NSError(domain: "TikTokDownloader", code: http.statusCode,
+                                  userInfo: [NSLocalizedDescriptionKey: "Download server returned HTTP \(http.statusCode)."])
                 }
-                do {
-                    let values = try temp.resourceValues(forKeys: [.fileSizeKey])
-                    guard (values.fileSize ?? 0) > 16 else {
-                        self.status = "The server returned an empty or invalid file."
-                        return
-                    }
-                    let mime = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
-                    guard mime.hasPrefix("video/") || mime.contains("application/octet-stream") || mime.isEmpty else {
-                        self.status = "The server returned \(mime), not a video file. Nothing was saved."
-                        return
-                    }
-                    let handle = try FileHandle(forReadingFrom: temp)
-                    let header = try handle.read(upToCount: 12) ?? Data()
-                    try handle.close()
-                    guard header.count >= 8, String(data: header[4..<8], encoding: .ascii) == "ftyp" else {
-                        self.status = "The downloaded file is not a valid MP4 video. Nothing was saved."
-                        return
-                    }
-                    let folder = try self.downloadFolder()
-                    let base = "TikTok-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(6)).mp4"
-                    let target = folder.appendingPathComponent(base)
-                    try FileManager.default.moveItem(at: temp, to: target)
+
+                let values = try tempURL.resourceValues(forKeys: [.fileSizeKey])
+                guard (values.fileSize ?? 0) > 1024 else {
+                    throw NSError(domain: "TikTokDownloader", code: 2,
+                                  userInfo: [NSLocalizedDescriptionKey: "Downloaded file is empty or too small."])
+                }
+
+                let handle = try FileHandle(forReadingFrom: tempURL)
+                let header = try handle.read(upToCount: 12) ?? Data()
+                try handle.close()
+
+                guard header.count >= 8,
+                      String(data: header[4..<8], encoding: .ascii) == "ftyp" else {
+                    throw NSError(domain: "TikTokDownloader", code: 3,
+                                  userInfo: [NSLocalizedDescriptionKey: "Server did not return a valid MP4 video."])
+                }
+
+                let folder = try self.downloadFolder()
+                let filename = "TikTok-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(6)).mp4"
+                let destination = folder.appendingPathComponent(filename)
+
+                // IMPORTANT: Move the temporary file before this callback returns.
+                try FileManager.default.moveItem(at: tempURL, to: destination)
+                result = .success(destination)
+
+            } catch {
+                result = .failure(error)
+            }
+
+            DispatchQueue.main.async {
+                self.downloading = nil
+
+                switch result {
+                case .success(let url):
                     self.refreshFiles()
-                    let player = AVPlayer(url: target)
+                    let player = AVPlayer(url: url)
                     self.previewPlayer?.pause()
                     self.previewPlayer = player
-                    self.status = "Saved \(target.lastPathComponent) to Files. Playing downloaded video."
+                    self.status = "Download saved: \(url.lastPathComponent)"
                     player.play()
-                } catch {
-                    self.status = "Could not save video: \(error.localizedDescription)"
+
+                case .failure(let error):
+                    self.status = "Download failed: \(error.localizedDescription)"
                 }
             }
         }.resume()
