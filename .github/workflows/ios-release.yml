@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -87,3 +87,4 @@ jobs:
             TikTokVideoDownloader-unsigned.ipa
             TikTokVideoDownloader-unsigned.ipa.sha256
           retention-days: 30
+
