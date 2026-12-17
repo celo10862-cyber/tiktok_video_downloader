@@ -1,264 +1,249 @@
 import SwiftUI
-import WebKit
+import UIKit
+
+struct DownloadOption: Identifiable {
+    let id = UUID()
+    let title: String
+    let url: URL
+}
+
+struct SavedFile: Identifiable {
+    let id = UUID()
+    let url: URL
+    var name: String { url.lastPathComponent }
+}
+
+final class DownloaderModel: ObservableObject {
+    @Published var link = ""
+    @Published var options: [DownloadOption] = []
+    @Published var files: [SavedFile] = []
+    @Published var status = "Paste a public TikTok video link."
+    @Published var loading = false
+    @Published var downloading: UUID?
+
+    private let api = "https://backend1.tioo.eu.org/api/downloader/tiktok"
+
+    init() { refreshFiles() }
+
+    func lookup() {
+        let value = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parsed = URL(string: value), let host = parsed.host?.lowercased(),
+              host == "tiktok.com" || host.hasSuffix(".tiktok.com") else {
+            status = "Enter a valid TikTok video URL."
+            return
+        }
+        guard var c = URLComponents(string: api) else { status = "Invalid API URL."; return }
+        c.queryItems = [URLQueryItem(name: "url", value: value)]
+        guard let url = c.url else { status = "Invalid TikTok URL."; return }
+
+        loading = true
+        options = []
+        status = "Looking up available files…"
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 45
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.loading = false
+                if let error = error { self.status = "Lookup failed: \(error.localizedDescription)"; return }
+                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                      let data = data else { self.status = "Downloader service returned an invalid response."; return }
+                do {
+                    let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+                    let payload = root["data"] as? [String: Any] ?? root
+                    var found: [DownloadOption] = []
+                    func add(_ key: String, _ title: String) {
+                        if let raw = payload[key] as? String, let fileURL = URL(string: raw),
+                           fileURL.scheme?.lowercased() == "https" {
+                            found.append(DownloadOption(title: title, url: fileURL))
+                        }
+                    }
+                    add("play", "Video · Standard")
+                    add("hdplay", "Video · HD")
+                    add("wmplay", "Video · Watermarked")
+                    add("music", "Audio · MP3")
+                    if found.isEmpty, let videos = payload["video"] as? [String] {
+                        for (i, raw) in videos.enumerated() {
+                            if let fileURL = URL(string: raw), fileURL.scheme?.lowercased() == "https" {
+                                found.append(DownloadOption(title: "Video \(i + 1)", url: fileURL))
+                            }
+                        }
+                    }
+                    self.options = found
+                    self.status = found.isEmpty
+                        ? (root["msg"] as? String ?? "No downloadable files found. The post may be private, deleted or unsupported.")
+                        : "Files ready. Select a download option."
+                } catch { self.status = "Could not read the API response." }
+            }
+        }.resume()
+    }
+
+    func download(_ option: DownloadOption) {
+        downloading = option.id
+        status = "Downloading \(option.title)…"
+        URLSession.shared.downloadTask(with: option.url) { [weak self] temp, response, error in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.downloading = nil
+                if let error = error { self.status = "Download failed: \(error.localizedDescription)"; return }
+                guard let temp = temp else { self.status = "No file was returned."; return }
+                do {
+                    let folder = try self.downloadFolder()
+                    let ext = option.title.contains("MP3") ? "mp3" : "mp4"
+                    let proposed = response?.suggestedFilename ?? ""
+                    let name = proposed.isEmpty ? "TikTok-\(Int(Date().timeIntervalSince1970)).\(ext)" : proposed
+                    let safe = name.replacingOccurrences(of: "/", with: "_")
+                    var target = folder.appendingPathComponent(safe)
+                    if FileManager.default.fileExists(atPath: target.path) {
+                        target = folder.appendingPathComponent("\(UUID().uuidString.prefix(8))-\(safe)")
+                    }
+                    try FileManager.default.moveItem(at: temp, to: target)
+                    self.refreshFiles()
+                    self.status = "Saved \(target.lastPathComponent) to Files → On My iPhone → TikTok Video Downloader → Downloads."
+                } catch { self.status = "Could not save file: \(error.localizedDescription)" }
+            }
+        }.resume()
+    }
+
+    func refreshFiles() {
+        do {
+            let folder = try downloadFolder()
+            let urls = try FileManager.default.contentsOfDirectory(at: folder,
+                includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
+            files = urls.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+                .sorted { $0.lastPathComponent > $1.lastPathComponent }.map { SavedFile(url: $0) }
+        } catch { files = [] }
+    }
+
+    private func downloadFolder() throws -> URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let folder = docs.appendingPathComponent("Downloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: nil)
+        return folder
+    }
+}
 
 struct ContentView: View {
-    @State private var link = ""
-    @State private var showBrowser = false
-    @State private var showInfo = false
-
-    private var validTikTokURL: URL? {
-        let value = link.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: value),
-              let host = url.host?.lowercased(),
-              host == "tiktok.com" || host.hasSuffix(".tiktok.com") else { return nil }
-        return url
-    }
+    @StateObject private var model = DownloaderModel()
+    @State private var shareURL: URL?
+    @State private var showShare = false
 
     var body: some View {
         NavigationView {
             ZStack {
                 Color(red: 0.035, green: 0.045, blue: 0.065).ignoresSafeArea()
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Image(systemName: "arrow.down.circle.fill").font(.system(size: 34, weight: .bold)).foregroundColor(.cyan)
+                                Spacer()
+                                Text("NATIVE iOS").font(.caption.bold()).foregroundColor(.cyan)
+                                    .padding(9).background(Color.white.opacity(0.08)).cornerRadius(12)
+                            }
+                            Text("TikTok Downloader").font(.system(size: 30, weight: .bold, design: .rounded)).foregroundColor(.white)
+                            Text("Download and manage saved files in one place.").font(.subheadline).foregroundColor(.white.opacity(0.65))
+                        }
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("TIKTOK VIDEO LINK").font(.caption.bold()).foregroundColor(.white.opacity(0.65))
+                            HStack {
+                                Image(systemName: "link").foregroundColor(.cyan)
+                                TextField("Paste TikTok video URL", text: $model.link)
+                                    .keyboardType(.URL).autocapitalization(.none).disableAutocorrection(true)
+                                    .foregroundColor(.white)
+                                Button {
+                                    if let text = UIPasteboard.general.string { model.link = text }
+                                } label: { Image(systemName: "doc.on.clipboard").foregroundColor(.cyan) }
+                            }
+                            .padding(14).background(Color.white.opacity(0.07)).cornerRadius(12)
+                            Button(action: model.lookup) {
+                                HStack {
+                                    if model.loading { ProgressView().tint(.black) }
+                                    else { Image(systemName: "magnifyingglass") }
+                                    Text(model.loading ? "Checking…" : "Find downloadable files").fontWeight(.semibold)
+                                }
+                                .frame(maxWidth: .infinity).padding(.vertical, 15)
+                                .background(Color.cyan).foregroundColor(.black).cornerRadius(12)
+                            }
+                            .disabled(model.loading || model.link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                        .padding(16).background(Color.white.opacity(0.05)).cornerRadius(18)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("STATUS", systemImage: "info.circle").font(.caption.bold()).foregroundColor(.cyan)
+                            Text(model.status).font(.subheadline).foregroundColor(.white.opacity(0.8))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(15).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.white.opacity(0.05)).cornerRadius(15)
+
+                        if !model.options.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("AVAILABLE DOWNLOADS").font(.caption.bold()).foregroundColor(.white.opacity(0.65))
+                                ForEach(model.options) { option in
+                                    Button { model.download(option) } label: {
+                                        HStack {
+                                            Image(systemName: option.title.contains("MP3") ? "waveform" : "video.fill")
+                                            Text(option.title).fontWeight(.medium)
+                                            Spacer()
+                                            if model.downloading == option.id { ProgressView().tint(.black) }
+                                            else { Image(systemName: "arrow.down.to.line") }
+                                        }
+                                        .foregroundColor(.black).padding(14).background(Color.cyan).cornerRadius(12)
+                                    }
+                                    .disabled(model.downloading != nil)
+                                }
+                            }
+                        }
+
                         VStack(alignment: .leading, spacing: 12) {
                             HStack {
-                                Image(systemName: "arrow.down.to.line.compact")
-                                    .font(.system(size: 28, weight: .bold))
-                                    .foregroundColor(Color(red: 0.0, green: 0.85, blue: 0.95))
-                                    .frame(width: 56, height: 56)
-                                    .background(Color(red: 0.0, green: 0.85, blue: 0.95).opacity(0.15))
-                                    .cornerRadius(16)
+                                Label("SAVED FILES", systemImage: "folder.fill").font(.caption.bold()).foregroundColor(.white.opacity(0.7))
                                 Spacer()
-                                Text("iOS 14+")
-                                    .font(.caption.weight(.semibold))
-                                    .padding(9)
-                                    .background(Color.white.opacity(0.08))
-                                    .cornerRadius(18)
+                                Button("Refresh") { model.refreshFiles() }.font(.caption).foregroundColor(.cyan)
                             }
-                            Text("TikTok Video\\nDownloader")
-                                .font(.system(size: 32, weight: .bold, design: .rounded))
-                                .foregroundColor(.white)
-                            Text("Save videos you have permission to keep.")
-                                .foregroundColor(.white.opacity(0.65))
-                        }
-
-                        VStack(alignment: .leading, spacing: 13) {
-                            Text("TikTok video link").font(.headline).foregroundColor(.white)
-                            HStack {
-                                Image(systemName: "link").foregroundColor(Color(red: 0.0, green: 0.85, blue: 0.95))
-                                TextField("Paste TikTok video URL", text: $link)
-                                    .keyboardType(.URL)
-                                    .autocapitalization(.none)
-                                    .autocorrectionDisabled()
-                                    .foregroundColor(.white)
-                                    .accessibilityLabel("TikTok video link")
-                                Button {
-                                    if let value = UIPasteboard.general.string { link = value }
-                                } label: {
-                                    Image(systemName: "doc.on.clipboard").foregroundColor(Color(red: 0.0, green: 0.85, blue: 0.95))
+                            if model.files.isEmpty {
+                                Text("Downloaded videos and audio files will appear here.")
+                                    .font(.subheadline).foregroundColor(.white.opacity(0.55))
+                            } else {
+                                ForEach(model.files) { file in
+                                    HStack {
+                                        Image(systemName: file.name.lowercased().hasSuffix(".mp3") ? "waveform" : "film").foregroundColor(.cyan)
+                                        Text(file.name).font(.subheadline).foregroundColor(.white).lineLimit(1)
+                                        Spacer()
+                                        Button {
+                                            shareURL = file.url
+                                            showShare = true
+                                        } label: { Image(systemName: "square.and.arrow.up").foregroundColor(.cyan) }
+                                    }
+                                    .padding(11).background(Color.white.opacity(0.055)).cornerRadius(10)
                                 }
-                                .accessibilityLabel("Paste from clipboard")
                             }
-                            .padding(15)
-                            .background(Color.white.opacity(0.07))
-                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.1)))
-                            .cornerRadius(14)
-
-                            Button { showBrowser = true } label: {
-                                Label("Continue to downloader", systemImage: "arrow.down.circle.fill")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 16)
-                                    .background(Color(red: 0.0, green: 0.85, blue: 0.95))
-                                    .foregroundColor(.black)
-                                    .cornerRadius(14)
-                            }
-                            .disabled(validTikTokURL == nil)
-                            .opacity(validTikTokURL == nil ? 0.45 : 1)
+                            Text("Files → On My iPhone → TikTok Video Downloader → Downloads")
+                                .font(.caption).foregroundColor(.white.opacity(0.5))
                         }
-                        .padding(18)
-                        .background(Color.white.opacity(0.045))
-                        .cornerRadius(20)
+                        .padding(16).background(Color.white.opacity(0.05)).cornerRadius(18)
 
-                        infoCard(title: "How it works", symbol: "sparkles",
-                                 body: "1. Copy a TikTok link using Share → Copy link.\\n2. Paste it above and continue.\\n3. Use the available download options on the provider page.\\n4. Files downloaded by the in-app browser are saved in the app's Downloads folder.")
-                        infoCard(title: "Content availability", symbol: "checkmark.shield",
-                                 body: "Public posts and content you are authorized to access may work. Private, deleted, restricted or unavailable posts cannot be guaranteed. This app does not bypass TikTok privacy controls.")
-                        Button("Privacy, permissions & limitations") { showInfo = true }
-                            .font(.footnote).foregroundColor(Color(red: 0.0, green: 0.85, blue: 0.95))
-                            .frame(maxWidth: .infinity)
+                        Text("Use only public content you own or have permission to save. The download API is an independent third-party service.")
+                            .font(.caption2).foregroundColor(.white.opacity(0.45))
                     }
                     .padding(18)
                 }
             }
             .navigationBarHidden(true)
-            .sheet(isPresented: $showBrowser) {
-                if let url = validTikTokURL {
-                    DownloaderBrowserView(videoURL: url).ignoresSafeArea(edges: .bottom)
-                }
-            }
-            .alert(isPresented: $showInfo) {
-                Alert(title: Text("Important information"),
-                      message: Text("The downloader website is an independent third-party service. Its availability, supported formats and privacy practices may change. Only save content you own or have permission to download. Never enter your TikTok password into a downloader."),
-                      dismissButton: .default(Text("OK")))
+            .sheet(isPresented: $showShare, onDismiss: { shareURL = nil }) {
+                if let url = shareURL { ShareSheet(items: [url]) }
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
     }
-
-    private func infoCard(title: String, symbol: String, body: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: symbol).font(.headline).foregroundColor(.white)
-            Text(body).font(.subheadline).foregroundColor(.white.opacity(0.7))
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.045))
-        .cornerRadius(20)
-    }
 }
 
-private struct DownloaderBrowserView: View {
-    let videoURL: URL
-    @Environment(\.presentationMode) private var presentationMode
-    @State private var status = ""
-
-    var body: some View {
-        NavigationView {
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    Image(systemName: "info.circle")
-                    Text("Third-party service. Only download content you may save.")
-                }
-                .font(.caption)
-                .foregroundColor(.white.opacity(0.75))
-                .padding(10)
-                .frame(maxWidth: .infinity)
-                .background(Color(red: 0.08, green: 0.1, blue: 0.14))
-                DownloaderWebView(videoURL: videoURL, status: $status)
-                if !status.isEmpty {
-                    Text(status).font(.footnote).foregroundColor(Color(red: 0.0, green: 0.85, blue: 0.95)).padding(8)
-                }
-            }
-            .background(Color.black)
-            .navigationBarTitle("Downloader", displayMode: .inline)
-            .navigationBarItems(leading: Button("Close") { presentationMode.wrappedValue.dismiss() })
-        }
-        .navigationViewStyle(StackNavigationViewStyle())
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
     }
-}
-
-private struct DownloaderWebView: UIViewRepresentable {
-    let videoURL: URL
-    @Binding var status: String
-
-    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
-
-    func makeUIView(context: Context) -> WKWebView {
-        let webView = WKWebView(frame: .zero)
-        webView.navigationDelegate = context.coordinator
-        webView.uiDelegate = context.coordinator
-        webView.allowsBackForwardNavigationGestures = true
-        webView.isOpaque = false
-        webView.backgroundColor = .black
-        webView.scrollView.backgroundColor = .black
-        webView.load(URLRequest(url: URL(string: "https://www.tiktokdownload.io/")!))
-        return webView
-    }
-
-    func updateUIView(_ webView: WKWebView, context: Context) {
-        context.coordinator.parent = self
-    }
-
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
-        var parent: DownloaderWebView
-        init(parent: DownloaderWebView) { self.parent = parent }
-
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            let escaped = parent.videoURL.absoluteString
-                .replacingOccurrences(of: "\\\\", with: "\\\\\\\\")
-                .replacingOccurrences(of: "'", with: "\\\\'")
-            let script = """
-            (function() {
-              const fields = Array.from(document.querySelectorAll('input, textarea'));
-              const field = fields.find(e => e.type !== 'hidden' && e.type !== 'submit');
-              if (!field) return 'no-input';
-              const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
-              if (setter && field.tagName === 'INPUT') setter.call(field, '\(escaped)');
-              else field.value = '\(escaped)';
-              field.dispatchEvent(new Event('input', { bubbles: true }));
-              field.dispatchEvent(new Event('change', { bubbles: true }));
-              return 'filled';
-            })();
-            """
-            webView.evaluateJavaScript(script) { result, _ in
-                if let value = result as? String, value == "filled" {
-                    self.parent.status = "Link inserted. Tap the website's Download button."
-                } else {
-                    self.parent.status = "Paste your TikTok link into the website's link field."
-                }
-            }
-        }
-
-
-
-        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
-                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            if #available(iOS 14.5, *), navigationAction.shouldPerformDownload {
-                decisionHandler(.download)
-            } else {
-                decisionHandler(.allow)
-            }
-        }
-
-        func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
-                     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-            if #available(iOS 14.5, *), !navigationResponse.canShowMIMEType {
-                decisionHandler(.download)
-            } else {
-                decisionHandler(.allow)
-            }
-        }
-    }
-}
-
-
-@available(iOS 14.5, *)
-extension DownloaderWebView.Coordinator: WKDownloadDelegate {
-    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction,
-                 didBecome download: WKDownload) {
-        download.delegate = self
-    }
-
-    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse,
-                 didBecome download: WKDownload) {
-        download.delegate = self
-    }
-
-    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
-                  suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
-        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let folder = documents.appendingPathComponent("Downloads", isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let filename = suggestedFilename.isEmpty
-                ? "TikTok-download-\(Int(Date().timeIntervalSince1970))"
-                : suggestedFilename
-            completionHandler(folder.appendingPathComponent(filename))
-            DispatchQueue.main.async {
-                self.parent.status = "Saving to Files → On My iPhone → TikTok Video Downloader → Downloads."
-            }
-        } catch {
-            completionHandler(nil)
-            DispatchQueue.main.async { self.parent.status = "Could not create the Downloads folder." }
-        }
-    }
-
-    func downloadDidFinish(_ download: WKDownload) {
-        DispatchQueue.main.async { self.parent.status = "Download finished." }
-    }
-
-    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
-        DispatchQueue.main.async { self.parent.status = "Download failed: \(error.localizedDescription)" }
-    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
