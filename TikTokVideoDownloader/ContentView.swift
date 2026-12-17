@@ -230,115 +230,289 @@ struct ContentView: View {
     @State private var showShare = false
 
     private let accent = Color(red: 0.0, green: 0.82, blue: 0.86)
+    private let backgroundColor = Color(red: 0.035, green: 0.045, blue: 0.065)
 
     var body: some View {
         NavigationView {
-            ZStack {
-                Color(red: 0.035, green: 0.045, blue: 0.065).ignoresSafeArea()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Image(systemName: "arrow.down.circle.fill").font(.system(size: 34, weight: .bold)).foregroundColor(accent)
-                                Spacer()
-                                Text("NATIVE iOS").font(.caption.bold()).foregroundColor(accent).padding(9).background(Color.white.opacity(0.08)).cornerRadius(12)
-                            }
-                            Text("TikTok Downloader").font(.system(size: 30, weight: .bold, design: .rounded)).foregroundColor(.white)
-                            Text("Download and manage saved files in one place.").font(.subheadline).foregroundColor(.white.opacity(0.65))
-                        }
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("TIKTOK VIDEO LINK").font(.caption.bold()).foregroundColor(.white.opacity(0.65))
-                            HStack {
-                                Image(systemName: "link").foregroundColor(accent)
-                                TextField("Paste TikTok video URL", text: $model.link)
-                                    .keyboardType(.URL).autocapitalization(.none).disableAutocorrection(true).foregroundColor(.white)
-                                Button { if let text = UIPasteboard.general.string { model.link = text } } label: {
-                                    Image(systemName: "doc.on.clipboard").foregroundColor(accent)
-                                }
-                            }.padding(14).background(Color.white.opacity(0.07)).cornerRadius(12)
-                            Button(action: model.lookup) {
-                                HStack {
-                                    if model.loading { ProgressView().tint(.black) } else { Image(systemName: "magnifyingglass") }
-                                    Text(model.loading ? "Checking…" : "Find downloadable files").fontWeight(.semibold)
-                                }.frame(maxWidth: .infinity).padding(.vertical, 15).background(accent).foregroundColor(.black).cornerRadius(12)
-                            }.disabled(model.loading || model.link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        }.padding(16).background(Color.white.opacity(0.05)).cornerRadius(18)
+            pageContent
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
 
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label("STATUS", systemImage: "info.circle").font(.caption.bold()).foregroundColor(accent)
-                            Text(model.status).font(.subheadline).foregroundColor(.white.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
-                        }.padding(15).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(0.05)).cornerRadius(15)
+    private var pageContent: some View {
+        ZStack {
+            backgroundColor.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    headerSection
+                    linkSection
+                    statusSection
+                    previewSection
+                    downloadSection
+                    savedFilesSection
+                    footerSection
+                }
+                .padding(18)
+            }
+        }
+        .navigationBarHidden(true)
+        .sheet(isPresented: $showShare, onDismiss: clearShareURL) {
+            shareSheetContent
+        }
+    }
 
-                        if let player = model.previewPlayer {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text("VIDEO PREVIEW").font(.caption.bold()).foregroundColor(.white.opacity(0.65))
-                                VideoPlayer(player: player).frame(height: 240).cornerRadius(14)
-                                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.12), lineWidth: 1))
-                            }
-                        }
+    private var headerSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 34, weight: .bold))
+                    .foregroundColor(accent)
+                Spacer()
+                Text("NATIVE iOS")
+                    .font(.caption.bold())
+                    .foregroundColor(accent)
+                    .padding(9)
+                    .background(Color.white.opacity(0.08))
+                    .cornerRadius(12)
+            }
 
-                        if !model.options.isEmpty {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text("AVAILABLE DOWNLOADS").font(.caption.bold()).foregroundColor(.white.opacity(0.65))
-                                ForEach(model.options) { option in
-                                    Button { model.download(option) } label: {
-                                        HStack {
-                                            Image(systemName: "video.fill")
-                                            Text(option.title).fontWeight(.medium)
-                                            Spacer()
-                                            if model.downloading == option.id { ProgressView().tint(.black) } else { Image(systemName: "arrow.down.to.line") }
-                                        }.foregroundColor(.black).padding(14).background(accent).cornerRadius(12)
-                                    }.disabled(model.downloading != nil)
-                                }
-                            }
-                        }
+            Text("TikTok Downloader")
+                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .foregroundColor(.white)
 
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack {
-                                Label("SAVED FILES", systemImage: "folder.fill").font(.caption.bold()).foregroundColor(.white.opacity(0.7))
-                                Spacer()
-                                Button("Refresh") { model.refreshFiles() }.font(.caption).foregroundColor(accent)
-                            }
-                            if model.files.isEmpty {
-                                Text("Downloaded videos will appear here.").font(.subheadline).foregroundColor(.white.opacity(0.55))
-                            } else {
-                                ForEach(model.files) { file in
-                                    VStack(alignment: .leading, spacing: 9) {
-                                        HStack {
-                                            Image(systemName: "film").foregroundColor(accent)
-                                            Text(file.name).font(.subheadline).foregroundColor(.white).lineLimit(1)
-                                            Spacer(minLength: 4)
-                                            Button { model.play(file) } label: { Image(systemName: "play.circle.fill").foregroundColor(accent) }.accessibilityLabel("Play \(file.name)")
-                                            Button { shareURL = file.url; showShare = true } label: { Image(systemName: "square.and.arrow.up").foregroundColor(accent) }.accessibilityLabel("Share \(file.name)")
-                                        }
-                                        Button { model.saveToPhotos(file) } label: {
-                                            HStack(spacing: 7) {
-                                                if model.savingToPhotos == file.url { ProgressView().tint(accent) }
-                                                else { Image(systemName: "photo.on.rectangle.angled") }
-                                                Text(model.savingToPhotos == file.url ? "Saving to Photos…" : "Save to Photos")
-                                                Spacer()
-                                            }.font(.caption.weight(.semibold)).foregroundColor(accent)
-                                        }.disabled(model.savingToPhotos != nil)
-                                    }.padding(11).background(Color.white.opacity(0.055)).cornerRadius(10)
-                                }
-                            }
-                            Text("Files → On My iPhone → TikTok Video Downloader → Downloads")
-                                .font(.caption).foregroundColor(.white.opacity(0.5))
-                        }.padding(16).background(Color.white.opacity(0.05)).cornerRadius(18)
+            Text("Download and manage saved files in one place.")
+                .font(.subheadline)
+                .foregroundColor(.white.opacity(0.65))
+        }
+    }
 
-                        Text("Use only public content you own or have permission to save. Downloads use an independent third-party service.")
-                            .font(.caption2).foregroundColor(.white.opacity(0.45))
-                    }.padding(18)
+    private var linkSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("TIKTOK VIDEO LINK")
+                .font(.caption.bold())
+                .foregroundColor(.white.opacity(0.65))
+
+            HStack {
+                Image(systemName: "link").foregroundColor(accent)
+
+                TextField("Paste TikTok video URL", text: $model.link)
+                    .keyboardType(.URL)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+                    .foregroundColor(.white)
+
+                Button(action: pasteLink) {
+                    Image(systemName: "doc.on.clipboard")
+                        .foregroundColor(accent)
                 }
             }
-            .navigationBarHidden(true)
-            .sheet(isPresented: $showShare, onDismiss: { shareURL = nil }) {
-                if let url = shareURL { ShareSheet(items: [url]) }
+            .padding(14)
+            .background(Color.white.opacity(0.07))
+            .cornerRadius(12)
+
+            Button(action: model.lookup) {
+                HStack {
+                    if model.loading {
+                        ProgressView().tint(.black)
+                    } else {
+                        Image(systemName: "magnifyingglass")
+                    }
+
+                    Text(model.loading ? "Checking..." : "Find downloadable files")
+                        .fontWeight(.semibold)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .background(accent)
+                .foregroundColor(.black)
+                .cornerRadius(12)
             }
-        }.navigationViewStyle(StackNavigationViewStyle())
+            .disabled(model.loading || model.link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .padding(16)
+        .background(Color.white.opacity(0.05))
+        .cornerRadius(18)
+    }
+
+    private var statusSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("STATUS", systemImage: "info.circle")
+                .font(.caption.bold())
+                .foregroundColor(accent)
+
+            Text(model.status)
+                .font(.subheadline)
+                .foregroundColor(.white.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.05))
+        .cornerRadius(15)
+    }
+
+    @ViewBuilder
+    private var previewSection: some View {
+        if let player = model.previewPlayer {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("VIDEO PREVIEW")
+                    .font(.caption.bold())
+                    .foregroundColor(.white.opacity(0.65))
+
+                VideoPlayer(player: player)
+                    .frame(height: 240)
+                    .cornerRadius(14)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                    )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var downloadSection: some View {
+        if !model.options.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("AVAILABLE DOWNLOADS")
+                    .font(.caption.bold())
+                    .foregroundColor(.white.opacity(0.65))
+
+                ForEach(model.options) { option in
+                    downloadButton(for: option)
+                }
+            }
+        }
+    }
+
+    private func downloadButton(for option: DownloadOption) -> some View {
+        Button(action: { model.download(option) }) {
+            HStack {
+                Image(systemName: "video.fill")
+                Text(option.title).fontWeight(.medium)
+                Spacer()
+
+                if model.downloading == option.id {
+                    ProgressView().tint(.black)
+                } else {
+                    Image(systemName: "arrow.down.to.line")
+                }
+            }
+            .foregroundColor(.black)
+            .padding(14)
+            .background(accent)
+            .cornerRadius(12)
+        }
+        .disabled(model.downloading != nil)
+    }
+
+    private var savedFilesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("SAVED FILES", systemImage: "folder.fill")
+                    .font(.caption.bold())
+                    .foregroundColor(.white.opacity(0.7))
+
+                Spacer()
+
+                Button("Refresh", action: model.refreshFiles)
+                    .font(.caption)
+                    .foregroundColor(accent)
+            }
+
+            if model.files.isEmpty {
+                Text("Downloaded videos will appear here.")
+                    .font(.subheadline)
+                    .foregroundColor(.white.opacity(0.55))
+            } else {
+                ForEach(model.files) { file in
+                    savedFileRow(file)
+                }
+            }
+
+            Text("Files â†’ On My iPhone â†’ TikTok Video Downloader â†’ Downloads")
+                .font(.caption)
+                .foregroundColor(.white.opacity(0.5))
+        }
+        .padding(16)
+        .background(Color.white.opacity(0.05))
+        .cornerRadius(18)
+    }
+
+    private func savedFileRow(_ file: SavedFile) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Image(systemName: "film").foregroundColor(accent)
+
+                Text(file.name)
+                    .font(.subheadline)
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                Button(action: { model.play(file) }) {
+                    Image(systemName: "play.circle.fill")
+                        .foregroundColor(accent)
+                }
+                .accessibilityLabel("Play \(file.name)")
+
+                Button(action: { share(file.url) }) {
+                    Image(systemName: "square.and.arrow.up")
+                        .foregroundColor(accent)
+                }
+                .accessibilityLabel("Share \(file.name)")
+            }
+
+            Button(action: { model.saveToPhotos(file) }) {
+                HStack(spacing: 7) {
+                    if model.savingToPhotos == file.url {
+                        ProgressView().tint(accent)
+                    } else {
+                        Image(systemName: "photo.on.rectangle.angled")
+                    }
+
+                    Text(model.savingToPhotos == file.url ? "Saving to Photos..." : "Save to Photos")
+                    Spacer()
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundColor(accent)
+            }
+            .disabled(model.savingToPhotos != nil)
+        }
+        .padding(11)
+        .background(Color.white.opacity(0.055))
+        .cornerRadius(10)
+    }
+
+    private var footerSection: some View {
+        Text("Use only public content you own or have permission to save. Downloads use an independent third-party service.")
+            .font(.caption2)
+            .foregroundColor(.white.opacity(0.45))
+    }
+
+    @ViewBuilder
+    private var shareSheetContent: some View {
+        if let url = shareURL {
+            ShareSheet(items: [url])
+        }
+    }
+
+    private func pasteLink() {
+        if let text = UIPasteboard.general.string {
+            model.link = text
+        }
+    }
+
+    private func share(_ url: URL) {
+        shareURL = url
+        showShare = true
+    }
+
+    private func clearShareURL() {
+        shareURL = nil
     }
 }
-
 struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
     func makeUIViewController(context: Context) -> UIActivityViewController {
