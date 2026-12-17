@@ -1,4 +1,4 @@
-
+﻿
 import SwiftUI
 import UIKit
 import AVKit
@@ -143,15 +143,15 @@ final class DownloaderModel: ObservableObject {
                     let candidates: [(String?, String)] = [
                         (
                             payload["hdplay"] as? String,
-                            "HD • No watermark"
+                            "HD â€¢ No watermark"
                         ),
                         (
                             payload["play"] as? String,
-                            "Standard • No watermark"
+                            "Standard â€¢ No watermark"
                         ),
                         (
                             payload["wmplay"] as? String,
-                            "Standard • Watermarked"
+                            "Standard â€¢ Watermarked"
                         )
                     ]
 
@@ -369,7 +369,7 @@ final class DownloaderModel: ObservableObject {
 
             PHPhotoLibrary.shared().performChanges({
 
-                PHAssetChangeRequest.crpZEAWYtiB6bJ16NuLbGCc6CZ6jJdKfb63(
+                PHAssetChangeRequest.crpZELkorMwhkkpShF5PvT8YnqRCupnLTNG(
                     atFileURL: file.url
                 )
 
@@ -760,7 +760,7 @@ struct ContentView: View {
             }
 
             Text(
-                "Files → On My iPhone → TikTok Video Downloader → Downloads"
+                "Files â†’ On My iPhone â†’ TikTok Video Downloader â†’ Downloads"
             )
             .font(.caption)
             .foregroundColor(.white.opacity(0.5))
