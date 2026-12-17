@@ -28,88 +28,118 @@ final class DownloaderModel: ObservableObject {
     init() { refreshFiles() }
 
     func lookup() {
+        guard !loading else { return }
+
         let value = link.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let parsed = URL(string: value), let host = parsed.host?.lowercased(),
+        guard let parsed = URL(string: value),
+              let host = parsed.host?.lowercased(),
               host == "tiktok.com" || host.hasSuffix(".tiktok.com") else {
             status = "Enter a valid TikTok video URL."
             return
         }
-        guard var c = URLComponents(string: api) else { status = "Invalid API URL."; return }
-        c.queryItems = [URLQueryItem(name: "url", value: value)]
-        guard let url = c.url else { status = "Invalid TikTok URL."; return }
+
+        guard var components = URLComponents(string: api) else {
+            status = "Invalid API URL."
+            return
+        }
+
+        components.queryItems = [URLQueryItem(name: "url", value: value)]
+        guard let requestURL = components.url else {
+            status = "Invalid TikTok URL."
+            return
+        }
 
         loading = true
         options = []
         previewPlayer?.pause()
         previewPlayer = nil
-        status = "Looking up available files…"
-        var request = URLRequest(url: url)
+        status = "Looking up available files..."
+
+        var request = URLRequest(url: requestURL)
         request.timeoutInterval = 45
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+
         URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.loading = false
-                if let error = error { self.status = "Lookup failed: \(error.localizedDescription)"; retu                guard let http = response as? HTTPURLResponse else {
-                    self.status = "Downloader service returned an invalid response."
+
+                if let error = error {
+                    self.status = "Lookup failed: \(error.localizedDescription)"
                     return
                 }
-                guard (200...299).contains(http.statusCode), let data = data else {
-                    self.status = "Downloader request failed (HTTP \(http.statusCode))."
+
+                guard let http = response as? HTTPURLResponse else {
+                    self.status = "Invalid server response."
+                    return
+                }
+
+                guard (200...299).contains(http.statusCode),
+                      let data = data else {
+                    self.status = "HTTP error: \(http.statusCode)"
                     return
                 }
 
                 do {
                     let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+
                     guard (root["ok"] as? Bool) == true,
                           let payload = root["data"] as? [String: Any] else {
                         self.status = root["error"] as? String
                             ?? root["message"] as? String
-                            ?? "The provider could not extract this TikTok video."
+                            ?? "Video extraction failed."
                         return
                     }
 
                     var found: [DownloadOption] = []
-                    if let media = payload["media"] as? [[String: Any]] {
-                        for item in media where (item["type"] as? String)?.lowercased() == "video" {
-                            let variants = item["variants"] as? [[String: Any]] ?? []
-                            for variant in variants {
-                                guard let raw = variant["url"] as? String,
-                                      let fileURL = URL(string: raw),
-                                      fileURL.scheme?.lowercased() == "https" else { continue }
+                    let mediaItems = payload["media"] as? [[String: Any]] ?? []
 
-                                let quality = variant["quality"] as? String ?? "Video"
-                                let width = variant["width"] as? Int
-                                let height = variant["height"] as? Int
-                                var title = quality
-                                if let width = width, let height = height {
-                                    title += " (\(width)×\(height))"
-                                }
-                                if !found.contains(where: { $0.url == fileURL }) {
-                                    found.append(DownloadOption(title: title, url: fileURL))
-                                }
+                    for item in mediaItems {
+                        let type = (item["type"] as? String ?? "").lowercased()
+                        guard type == "video" else { continue }
+
+                        let variants = item["variants"] as? [[String: Any]] ?? []
+
+                        for variant in variants {
+                            guard let rawURL = variant["url"] as? String,
+                                  let url = URL(string: rawURL),
+                                  url.scheme?.lowercased() == "https" else {
+                                continue
+                            }
+
+                            let quality = variant["quality"] as? String ?? "Video"
+                            let width = variant["width"] as? Int
+                            let height = variant["height"] as? Int
+
+                            var title = quality
+                            if let width = width, let height = height {
+                                title += " (\(width)x\(height))"
+                            }
+
+                            if !found.contains(where: { $0.url == url }) {
+                                found.append(DownloadOption(title: title, url: url))
                             }
                         }
                     }
 
                     self.options = found
-                    if let firstVideo = found.first {
-                        self.previewPlayer?.pause()
-                        self.previewPlayer = AVPlayer(url: firstVideo.url)
+
+                    if let first = found.first {
+                        self.previewPlayer = AVPlayer(url: first.url)
                     } else {
-                        self.previewPlayer?.pause()
                         self.previewPlayer = nil
                     }
+
                     self.status = found.isEmpty
-                        ? "The provider found the post but returned no downloadable video variants."
-                        : "Video ready. Preview it below or choose a quality to download."
+                        ? "No downloadable video variants found."
+                        : "Video ready. Choose a quality to download."
+
                 } catch {
-                    self.status = "Could not read the provider response: \(error.localizedDescription)"
-                }." }
+                    self.status = "JSON parsing failed: \(error.localizedDescription)"
+                }
             }
         }.resume()
     }
-
     func download(_ option: DownloadOption) {
         downloading = option.id
         status = "Downloading \(option.title)…"
