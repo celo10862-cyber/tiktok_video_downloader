@@ -313,7 +313,7 @@ struct ContentView: View {
             Button(action: model.lookup) {
                 HStack {
                     if model.loading {
-                        ProgressView().tint(.black)
+                        ProgressView().accentColor(.black)
                     } else {
                         Image(systemName: "magnifyingglass")
                     }
@@ -393,7 +393,7 @@ struct ContentView: View {
                 Spacer()
 
                 if model.downloading == option.id {
-                    ProgressView().tint(.black)
+                    ProgressView().accentColor(.black)
                 } else {
                     Image(systemName: "arrow.down.to.line")
                 }
@@ -467,7 +467,7 @@ struct ContentView: View {
             Button(action: { model.saveToPhotos(file) }) {
                 HStack(spacing: 7) {
                     if model.savingToPhotos == file.url {
-                        ProgressView().tint(accent)
+                        ProgressView().accentColor(accent)
                     } else {
                         Image(systemName: "photo.on.rectangle.angled")
                     }
