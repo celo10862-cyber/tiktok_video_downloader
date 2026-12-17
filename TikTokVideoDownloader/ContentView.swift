@@ -128,35 +128,35 @@ final class DownloaderModel: ObservableObject {
                 guard let tempURL = tempURL,
                       let http = response as? HTTPURLResponse else {
                     throw NSError(domain: "TikTokDownloader", code: 1,
-                                  userInfo: [NSLocalizedDescriptionKey: "No valid download response."])
+                        userInfo: [NSLocalizedDescriptionKey: "No valid download response."])
                 }
 
                 guard (200...299).contains(http.statusCode) else {
                     throw NSError(domain: "TikTokDownloader", code: http.statusCode,
-                                  userInfo: [NSLocalizedDescriptionKey: "Download server returned HTTP \(http.statusCode)."])
+                        userInfo: [NSLocalizedDescriptionKey: "Server returned HTTP \(http.statusCode)."])
                 }
 
                 let values = try tempURL.resourceValues(forKeys: [.fileSizeKey])
                 guard (values.fileSize ?? 0) > 1024 else {
                     throw NSError(domain: "TikTokDownloader", code: 2,
-                                  userInfo: [NSLocalizedDescriptionKey: "Downloaded file is empty or too small."])
+                        userInfo: [NSLocalizedDescriptionKey: "Downloaded file is empty or too small."])
                 }
 
                 let handle = try FileHandle(forReadingFrom: tempURL)
                 let header = try handle.read(upToCount: 12) ?? Data()
-                try handle.close()
+                try? handle.close()
 
                 guard header.count >= 8,
                       String(data: header[4..<8], encoding: .ascii) == "ftyp" else {
                     throw NSError(domain: "TikTokDownloader", code: 3,
-                                  userInfo: [NSLocalizedDescriptionKey: "Server did not return a valid MP4 video."])
+                        userInfo: [NSLocalizedDescriptionKey: "Server did not return a valid MP4 video."])
                 }
 
                 let folder = try self.downloadFolder()
                 let filename = "TikTok-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(6)).mp4"
                 let destination = folder.appendingPathComponent(filename)
 
-                // IMPORTANT: Move the temporary file before this callback returns.
+                // Move the temporary download before the callback returns.
                 try FileManager.default.moveItem(at: tempURL, to: destination)
                 result = .success(destination)
 
@@ -173,7 +173,7 @@ final class DownloaderModel: ObservableObject {
                     let player = AVPlayer(url: url)
                     self.previewPlayer?.pause()
                     self.previewPlayer = player
-                    self.status = "Download saved: \(url.lastPathComponent)"
+                    self.status = "Downloaded: \(url.lastPathComponent)"
                     player.play()
 
                 case .failure(let error):
