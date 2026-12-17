@@ -24,9 +24,9 @@ struct ContentView: View {
                             HStack {
                                 Image(systemName: "arrow.down.to.line.compact")
                                     .font(.system(size: 28, weight: .bold))
-                                    .foregroundColor(.cyan)
+                                    .foregroundColor(Color(red: 0.0, green: 0.85, blue: 0.95))
                                     .frame(width: 56, height: 56)
-                                    .background(Color.cyan.opacity(0.15))
+                                    .background(Color(red: 0.0, green: 0.85, blue: 0.95).opacity(0.15))
                                     .cornerRadius(16)
                                 Spacer()
                                 Text("iOS 14+")
@@ -45,17 +45,17 @@ struct ContentView: View {
                         VStack(alignment: .leading, spacing: 13) {
                             Text("TikTok video link").font(.headline).foregroundColor(.white)
                             HStack {
-                                Image(systemName: "link").foregroundColor(.cyan)
+                                Image(systemName: "link").foregroundColor(Color(red: 0.0, green: 0.85, blue: 0.95))
                                 TextField("Paste TikTok video URL", text: $link)
                                     .keyboardType(.URL)
-                                    .textInputAutocapitalization(.never)
+                                    .autocapitalization(.none)
                                     .autocorrectionDisabled()
                                     .foregroundColor(.white)
                                     .accessibilityLabel("TikTok video link")
                                 Button {
                                     if let value = UIPasteboard.general.string { link = value }
                                 } label: {
-                                    Image(systemName: "doc.on.clipboard").foregroundColor(.cyan)
+                                    Image(systemName: "doc.on.clipboard").foregroundColor(Color(red: 0.0, green: 0.85, blue: 0.95))
                                 }
                                 .accessibilityLabel("Paste from clipboard")
                             }
@@ -66,10 +66,10 @@ struct ContentView: View {
 
                             Button { showBrowser = true } label: {
                                 Label("Continue to downloader", systemImage: "arrow.down.circle.fill")
-                                    .fontWeight(.semibold)
+                                    .font(.system(size: 16, weight: .semibold))
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 16)
-                                    .background(Color.cyan)
+                                    .background(Color(red: 0.0, green: 0.85, blue: 0.95))
                                     .foregroundColor(.black)
                                     .cornerRadius(14)
                             }
@@ -85,7 +85,7 @@ struct ContentView: View {
                         infoCard(title: "Content availability", symbol: "checkmark.shield",
                                  body: "Public posts and content you are authorized to access may work. Private, deleted, restricted or unavailable posts cannot be guaranteed. This app does not bypass TikTok privacy controls.")
                         Button("Privacy, permissions & limitations") { showInfo = true }
-                            .font(.footnote).foregroundColor(.cyan)
+                            .font(.footnote).foregroundColor(Color(red: 0.0, green: 0.85, blue: 0.95))
                             .frame(maxWidth: .infinity)
                     }
                     .padding(18)
@@ -137,7 +137,7 @@ private struct DownloaderBrowserView: View {
                 .background(Color(red: 0.08, green: 0.1, blue: 0.14))
                 DownloaderWebView(videoURL: videoURL, status: $status)
                 if !status.isEmpty {
-                    Text(status).font(.footnote).foregroundColor(.cyan).padding(8)
+                    Text(status).font(.footnote).foregroundColor(Color(red: 0.0, green: 0.85, blue: 0.95)).padding(8)
                 }
             }
             .background(Color.black)
