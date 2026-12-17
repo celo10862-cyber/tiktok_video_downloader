@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import AVKit
 
 struct DownloadOption: Identifiable {
     let id = UUID()
@@ -16,6 +17,7 @@ struct SavedFile: Identifiable {
 final class DownloaderModel: ObservableObject {
     @Published var link = ""
     @Published var options: [DownloadOption] = []
+    @Published var previewPlayer: AVPlayer?
     @Published var files: [SavedFile] = []
     @Published var status = "Paste a public TikTok video link."
     @Published var loading = false
@@ -38,6 +40,8 @@ final class DownloaderModel: ObservableObject {
 
         loading = true
         options = []
+        previewPlayer?.pause()
+        previewPlayer = nil
         status = "Looking up available files…"
         var request = URLRequest(url: url)
         request.timeoutInterval = 45
@@ -71,6 +75,11 @@ final class DownloaderModel: ObservableObject {
                         }
                     }
                     self.options = found
+                    if let video = found.first(where: { !$0.title.contains("MP3") }) {
+                        self.previewPlayer = AVPlayer(url: video.url)
+                    } else {
+                        self.previewPlayer = nil
+                    }
                     self.status = found.isEmpty
                         ? (root["msg"] as? String ?? "No downloadable files found. The post may be private, deleted or unsupported.")
                         : "Files ready. Select a download option."
@@ -177,6 +186,16 @@ struct ContentView: View {
                         }
                         .padding(15).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.white.opacity(0.05)).cornerRadius(15)
+
+                        if let player = model.previewPlayer {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("VIDEO PREVIEW").font(.caption.bold()).foregroundColor(.white.opacity(0.65))
+                                VideoPlayer(player: player)
+                                    .frame(height: 240)
+                                    .cornerRadius(14)
+                                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                            }
+                        }
 
                         if !model.options.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
