@@ -708,7 +708,7 @@ struct ContentView: View {
                         Spacer()
                         Image(systemName: "arrow.up.right")
                     }
-                    .font(.system(size: 12, weight: .black, design: .rounded)).kerning(1)
+                    .font(.system(size: 12, weight: .black, design: .rounded))
                     .foregroundColor(.black).padding(16)
                     .background(LinearGradient(colors: [cyan, Color(red: 0.30, green: 0.76, blue: 1)], startPoint: .leading, endPoint: .trailing))
                     .clipShape(RoundedRectangle(cornerRadius: 15))
@@ -758,7 +758,7 @@ struct ContentView: View {
                         Spacer()
                         Image(systemName: "arrow.down.circle.fill").font(.system(size: 18))
                     }
-                    .font(.system(size: 12, weight: .black, design: .rounded)).kerning(1)
+                    .font(.system(size: 12, weight: .black, design: .rounded))
                     .foregroundColor(.black).padding(16)
                     .background(LinearGradient(colors: [pink, violet], startPoint: .leading, endPoint: .trailing))
                     .clipShape(RoundedRectangle(cornerRadius: 15))
