@@ -23,7 +23,7 @@ final class DownloaderModel: ObservableObject {
     @Published var loading = false
     @Published var downloading: UUID?
 
-    private let api = "https://backend1.tioo.eu.org/api/downloader/tiktok"
+    private let api = "https://download-tktk-video.drummerduck.com/api/extract"
 
     init() { refreshFiles() }
 
@@ -50,40 +50,62 @@ final class DownloaderModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.loading = false
-                if let error = error { self.status = "Lookup failed: \(error.localizedDescription)"; return }
-                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
-                      let data = data else { self.status = "Downloader service returned an invalid response."; return }
+                if let error = error { self.status = "Lookup failed: \(error.localizedDescription)"; retu                guard let http = response as? HTTPURLResponse else {
+                    self.status = "Downloader service returned an invalid response."
+                    return
+                }
+                guard (200...299).contains(http.statusCode), let data = data else {
+                    self.status = "Downloader request failed (HTTP \(http.statusCode))."
+                    return
+                }
+
                 do {
                     let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
-                    let payload = root["data"] as? [String: Any] ?? root
-                    var found: [DownloadOption] = []
-                    func add(_ key: String, _ title: String) {
-                        if let raw = payload[key] as? String, let fileURL = URL(string: raw),
-                           fileURL.scheme?.lowercased() == "https" {
-                            found.append(DownloadOption(title: title, url: fileURL))
-                        }
+                    guard (root["ok"] as? Bool) == true,
+                          let payload = root["data"] as? [String: Any] else {
+                        self.status = root["error"] as? String
+                            ?? root["message"] as? String
+                            ?? "The provider could not extract this TikTok video."
+                        return
                     }
-                    add("play", "Video · Standard")
-                    add("hdplay", "Video · HD")
-                    add("wmplay", "Video · Watermarked")
-                    add("music", "Audio · MP3")
-                    if found.isEmpty, let videos = payload["video"] as? [String] {
-                        for (i, raw) in videos.enumerated() {
-                            if let fileURL = URL(string: raw), fileURL.scheme?.lowercased() == "https" {
-                                found.append(DownloadOption(title: "Video \(i + 1)", url: fileURL))
+
+                    var found: [DownloadOption] = []
+                    if let media = payload["media"] as? [[String: Any]] {
+                        for item in media where (item["type"] as? String)?.lowercased() == "video" {
+                            let variants = item["variants"] as? [[String: Any]] ?? []
+                            for variant in variants {
+                                guard let raw = variant["url"] as? String,
+                                      let fileURL = URL(string: raw),
+                                      fileURL.scheme?.lowercased() == "https" else { continue }
+
+                                let quality = variant["quality"] as? String ?? "Video"
+                                let width = variant["width"] as? Int
+                                let height = variant["height"] as? Int
+                                var title = quality
+                                if let width = width, let height = height {
+                                    title += " (\(width)×\(height))"
+                                }
+                                if !found.contains(where: { $0.url == fileURL }) {
+                                    found.append(DownloadOption(title: title, url: fileURL))
+                                }
                             }
                         }
                     }
+
                     self.options = found
-                    if let video = found.first(where: { !$0.title.contains("MP3") }) {
-                        self.previewPlayer = AVPlayer(url: video.url)
+                    if let firstVideo = found.first {
+                        self.previewPlayer?.pause()
+                        self.previewPlayer = AVPlayer(url: firstVideo.url)
                     } else {
+                        self.previewPlayer?.pause()
                         self.previewPlayer = nil
                     }
                     self.status = found.isEmpty
-                        ? (root["msg"] as? String ?? "No downloadable files found. The post may be private, deleted or unsupported.")
-                        : "Files ready. Select a download option."
-                } catch { self.status = "Could not read the API response." }
+                        ? "The provider found the post but returned no downloadable video variants."
+                        : "Video ready. Preview it below or choose a quality to download."
+                } catch {
+                    self.status = "Could not read the provider response: \(error.localizedDescription)"
+                }." }
             }
         }.resume()
     }
