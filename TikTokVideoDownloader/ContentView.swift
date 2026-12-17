@@ -765,7 +765,7 @@ struct ContentView: View {
                         TextField("Search videos, music, creators...", text: $discoveryQuery)
                             .font(.system(size: 12, weight: .medium)).foregroundColor(.white)
                             .autocapitalization(.none).disableAutocorrection(true)
-                            .onSubmit { youtube.search(discoveryQuery) }
+            
                         Button { youtube.search(discoveryQuery) } label: {
                             Image(systemName: "arrow.right.circle.fill").font(.system(size: 22)).foregroundColor(cyan)
                         }
