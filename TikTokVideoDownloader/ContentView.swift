@@ -607,7 +607,7 @@ struct ContentView: View {
             .shadow(color: cyan.opacity(0.45), radius: 12)
             VStack(alignment: .leading, spacing: 1) {
                 Text("V O L T").font(.system(size: 18, weight: .black, design: .rounded)).foregroundColor(.white)
-                Text("MEDIA // NEON PLAYER").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1.5).foregroundColor(cyan)
+                Text("MEDIA // NEON PLAYER").font(.system(size: 8, weight: .bold, design: .monospaced)).kerning(1.5).foregroundColor(cyan)
             }
             Spacer()
             Image(systemName: "waveform")
@@ -625,7 +625,7 @@ struct ContentView: View {
                 Button { withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { tab = item } } label: {
                     VStack(spacing: 5) {
                         Image(systemName: item.icon).font(.system(size: 17, weight: .semibold))
-                        Text(item.rawValue.uppercased()).font(.system(size: 8, weight: .heavy, design: .rounded)).tracking(0.7)
+                        Text(item.rawValue.uppercased()).font(.system(size: 8, weight: .heavy, design: .rounded)).kerning(0.7)
                     }
                     .foregroundColor(tab == item ? cyan : .white.opacity(0.43))
                     .frame(maxWidth: .infinity)
@@ -647,13 +647,13 @@ struct ContentView: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("NEXT-GEN MEDIA HUB").font(.system(size: 9, weight: .black, design: .monospaced)).tracking(2).foregroundColor(cyan)
+                Text("NEXT-GEN MEDIA HUB").font(.system(size: 9, weight: .black, design: .monospaced)).kerning(2).foregroundColor(cyan)
                 Spacer()
                 HStack(spacing: 5) { Circle().fill(Color.green).frame(width: 6, height: 6); Text("SYSTEM ONLINE").font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundColor(.white.opacity(0.6)) }
             }
             Text("YOUR MEDIA.\nYOUR UNIVERSE.")
                 .font(.system(size: 31, weight: .black, design: .rounded))
-                .tracking(-1)
+                .kerning(-1)
                 .foregroundColor(.white)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Stream it. Save it. Take it anywhere.")
@@ -708,7 +708,7 @@ struct ContentView: View {
                         Spacer()
                         Image(systemName: "arrow.up.right")
                     }
-                    .font(.system(size: 12, weight: .black, design: .rounded)).tracking(1)
+                    .font(.system(size: 12, weight: .black, design: .rounded)).kerning(1)
                     .foregroundColor(.black).padding(16)
                     .background(LinearGradient(colors: [cyan, Color(red: 0.30, green: 0.76, blue: 1)], startPoint: .leading, endPoint: .trailing))
                     .clipShape(RoundedRectangle(cornerRadius: 15))
@@ -741,7 +741,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("TIKTOK // DOWNLOADER").font(.system(size: 9, weight: .black, design: .monospaced)).tracking(1.8).foregroundColor(pink)
+                        Text("TIKTOK // DOWNLOADER").font(.system(size: 9, weight: .black, design: .monospaced)).kerning(1.8).foregroundColor(pink)
                         Text("Capture the moment.").font(.system(size: 27, weight: .black, design: .rounded)).foregroundColor(.white)
                         Text("Your existing TikTok workflow, upgraded.").font(.system(size: 11)).foregroundColor(.white.opacity(0.5))
                     }
@@ -758,7 +758,7 @@ struct ContentView: View {
                         Spacer()
                         Image(systemName: "arrow.down.circle.fill").font(.system(size: 18))
                     }
-                    .font(.system(size: 12, weight: .black, design: .rounded)).tracking(1)
+                    .font(.system(size: 12, weight: .black, design: .rounded)).kerning(1)
                     .foregroundColor(.black).padding(16)
                     .background(LinearGradient(colors: [pink, violet], startPoint: .leading, endPoint: .trailing))
                     .clipShape(RoundedRectangle(cornerRadius: 15))
@@ -880,7 +880,7 @@ struct ContentView: View {
     private func sectionTitle(_ title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title.uppercased()).font(.system(size: 13, weight: .black, design: .rounded)).foregroundColor(.white).lineLimit(2)
-            Text(subtitle).font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1.2).foregroundColor(cyan.opacity(0.75))
+            Text(subtitle).font(.system(size: 8, weight: .bold, design: .monospaced)).kerning(1.2).foregroundColor(cyan.opacity(0.75))
         }
     }
 
