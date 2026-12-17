@@ -19,6 +19,7 @@ targets:
       - path: TikTokVideoDownloader
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PRODUCT_BUNDLE_IDENTIFIER: com.celo10862.tiktokvideodownloader
         PRODUCT_NAME: "TikTok Video Downloader"
         GENERATE_INFOPLIST_FILE: YES

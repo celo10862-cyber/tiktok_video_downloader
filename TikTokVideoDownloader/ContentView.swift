@@ -137,9 +137,9 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 18) {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Image(systemName: "arrow.down.circle.fill").font(.system(size: 34, weight: .bold)).foregroundColor(.cyan)
+                                Image(systemName: "arrow.down.circle.fill").font(.system(size: 34, weight: .bold)).foregroundColor(Color(red: 0.0, green: 0.82, blue: 0.86))
                                 Spacer()
-                                Text("NATIVE iOS").font(.caption.bold()).foregroundColor(.cyan)
+                                Text("NATIVE iOS").font(.caption.bold()).foregroundColor(Color(red: 0.0, green: 0.82, blue: 0.86))
                                     .padding(9).background(Color.white.opacity(0.08)).cornerRadius(12)
                             }
                             Text("TikTok Downloader").font(.system(size: 30, weight: .bold, design: .rounded)).foregroundColor(.white)
@@ -148,30 +148,30 @@ struct ContentView: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("TIKTOK VIDEO LINK").font(.caption.bold()).foregroundColor(.white.opacity(0.65))
                             HStack {
-                                Image(systemName: "link").foregroundColor(.cyan)
+                                Image(systemName: "link").foregroundColor(Color(red: 0.0, green: 0.82, blue: 0.86))
                                 TextField("Paste TikTok video URL", text: $model.link)
                                     .keyboardType(.URL).autocapitalization(.none).disableAutocorrection(true)
                                     .foregroundColor(.white)
                                 Button {
                                     if let text = UIPasteboard.general.string { model.link = text }
-                                } label: { Image(systemName: "doc.on.clipboard").foregroundColor(.cyan) }
+                                } label: { Image(systemName: "doc.on.clipboard").foregroundColor(Color(red: 0.0, green: 0.82, blue: 0.86)) }
                             }
                             .padding(14).background(Color.white.opacity(0.07)).cornerRadius(12)
                             Button(action: model.lookup) {
                                 HStack {
-                                    if model.loading { ProgressView().tint(.black) }
+                                    if model.loading { ProgressView().accentColor(.black) }
                                     else { Image(systemName: "magnifyingglass") }
                                     Text(model.loading ? "Checking…" : "Find downloadable files").fontWeight(.semibold)
                                 }
                                 .frame(maxWidth: .infinity).padding(.vertical, 15)
-                                .background(Color.cyan).foregroundColor(.black).cornerRadius(12)
+                                .background(Color(red: 0.0, green: 0.82, blue: 0.86)).foregroundColor(.black).cornerRadius(12)
                             }
                             .disabled(model.loading || model.link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                         .padding(16).background(Color.white.opacity(0.05)).cornerRadius(18)
 
                         VStack(alignment: .leading, spacing: 8) {
-                            Label("STATUS", systemImage: "info.circle").font(.caption.bold()).foregroundColor(.cyan)
+                            Label("STATUS", systemImage: "info.circle").font(.caption.bold()).foregroundColor(Color(red: 0.0, green: 0.82, blue: 0.86))
                             Text(model.status).font(.subheadline).foregroundColor(.white.opacity(0.8))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -187,10 +187,10 @@ struct ContentView: View {
                                             Image(systemName: option.title.contains("MP3") ? "waveform" : "video.fill")
                                             Text(option.title).fontWeight(.medium)
                                             Spacer()
-                                            if model.downloading == option.id { ProgressView().tint(.black) }
+                                            if model.downloading == option.id { ProgressView().accentColor(.black) }
                                             else { Image(systemName: "arrow.down.to.line") }
                                         }
-                                        .foregroundColor(.black).padding(14).background(Color.cyan).cornerRadius(12)
+                                        .foregroundColor(.black).padding(14).background(Color(red: 0.0, green: 0.82, blue: 0.86)).cornerRadius(12)
                                     }
                                     .disabled(model.downloading != nil)
                                 }
@@ -201,7 +201,7 @@ struct ContentView: View {
                             HStack {
                                 Label("SAVED FILES", systemImage: "folder.fill").font(.caption.bold()).foregroundColor(.white.opacity(0.7))
                                 Spacer()
-                                Button("Refresh") { model.refreshFiles() }.font(.caption).foregroundColor(.cyan)
+                                Button("Refresh") { model.refreshFiles() }.font(.caption).foregroundColor(Color(red: 0.0, green: 0.82, blue: 0.86))
                             }
                             if model.files.isEmpty {
                                 Text("Downloaded videos and audio files will appear here.")
@@ -209,13 +209,13 @@ struct ContentView: View {
                             } else {
                                 ForEach(model.files) { file in
                                     HStack {
-                                        Image(systemName: file.name.lowercased().hasSuffix(".mp3") ? "waveform" : "film").foregroundColor(.cyan)
+                                        Image(systemName: file.name.lowercased().hasSuffix(".mp3") ? "waveform" : "film").foregroundColor(Color(red: 0.0, green: 0.82, blue: 0.86))
                                         Text(file.name).font(.subheadline).foregroundColor(.white).lineLimit(1)
                                         Spacer()
                                         Button {
                                             shareURL = file.url
                                             showShare = true
-                                        } label: { Image(systemName: "square.and.arrow.up").foregroundColor(.cyan) }
+                                        } label: { Image(systemName: "square.and.arrow.up").foregroundColor(Color(red: 0.0, green: 0.82, blue: 0.86)) }
                                     }
                                     .padding(11).background(Color.white.opacity(0.055)).cornerRadius(10)
                                 }
