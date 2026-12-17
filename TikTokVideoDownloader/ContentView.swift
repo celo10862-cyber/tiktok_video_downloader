@@ -703,7 +703,7 @@ struct ContentView: View {
                 neonInput(text: $youtube.link, placeholder: "Paste YouTube video / music URL", icon: "link")
                 Button { youtube.resolve() } label: {
                     HStack(spacing: 9) {
-                        if youtube.loading { ProgressView().tint(.black) } else { Image(systemName: "sparkles") }
+                        if youtube.loading { ProgressView().accentColor(.black) } else { Image(systemName: "sparkles") }
                         Text(youtube.loading ? "OPENING PLAYER" : "OPEN VIDEO")
                         Spacer()
                         Image(systemName: "arrow.up.right")
@@ -753,7 +753,7 @@ struct ContentView: View {
                 })
                 Button { model.lookup() } label: {
                     HStack {
-                        if model.loading { ProgressView().tint(.black) } else { Image(systemName: "bolt.fill") }
+                        if model.loading { ProgressView().accentColor(.black) } else { Image(systemName: "bolt.fill") }
                         Text(model.loading ? "SCANNING TIKTOK" : "FIND VIDEO")
                         Spacer()
                         Image(systemName: "arrow.down.circle.fill").font(.system(size: 18))
@@ -784,7 +784,7 @@ struct ContentView: View {
                                         Text("MP4 • Save to device").font(.system(size: 9)).foregroundColor(.white.opacity(0.42))
                                     }
                                     Spacer()
-                                    if model.downloading == option.id { ProgressView().tint(pink) } else { Image(systemName: "arrow.down.to.line").foregroundColor(cyan) }
+                                    if model.downloading == option.id { ProgressView().accentColor(pink) } else { Image(systemName: "arrow.down.to.line").foregroundColor(cyan) }
                                 }
                                 .padding(14).voltCard()
                             }
