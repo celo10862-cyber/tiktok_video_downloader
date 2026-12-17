@@ -524,7 +524,9 @@ struct VOLTPlayerView: UIViewControllerRepresentable {
         controller.player = player
         controller.showsPlaybackControls = true
         controller.allowsPictureInPicturePlayback = true
-        controller.canStartPictureInPictureAutomaticallyFromInline = true
+        if #available(iOS 14.2, *) {
+            controller.canStartPictureInPictureAutomaticallyFromInline = true
+        }
         controller.videoGravity = .resizeAspect
         return controller
     }
@@ -631,9 +633,17 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .background(tab == item ? cyan.opacity(0.10) : .clear)
-                    .overlay(alignment: .top) {
-                        if tab == item { Capsule().fill(cyan).frame(width: 26, height: 2).shadow(color: cyan, radius: 7) }
-                    }
+                    .overlay(
+                        ZStack(alignment: .top) {
+                            if tab == item {
+                                Capsule()
+                                    .fill(cyan)
+                                    .frame(width: 26, height: 2)
+                                    .shadow(color: cyan, radius: 7)
+                            }
+                        },
+                        alignment: .top
+                    )
                 }
                 .buttonStyle(PlainButtonStyle())
             }
@@ -971,4 +981,21 @@ private extension View {
             .overlay(RoundedRectangle(cornerRadius: 15).stroke(LinearGradient(colors: [.white.opacity(0.14), .white.opacity(0.035)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
             .clipShape(RoundedRectangle(cornerRadius: 15))
     }
+}
+
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(
+            activityItems: items,
+            applicationActivities: nil
+        )
+    }
+
+    func updateUIViewController(
+        _ controller: UIActivityViewController,
+        context: Context
+    ) {}
 }
