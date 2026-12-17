@@ -35,6 +35,7 @@ final class DownloaderModel: ObservableObject {
     @Published var loading = false
     @Published var downloading: UUID?
     @Published var savingToPhotos: URL?
+    @Published var currentTitle = "VOLT Media"
 
     // Public HTTPS extraction provider.
     private let api = URL(string: "https://www.tikwm.com/api/")!
@@ -327,6 +328,8 @@ final class DownloaderModel: ObservableObject {
 
                     self.previewPlayer?.pause()
                     self.previewPlayer = player
+                    self.currentTitle = url.deletingPathExtension().lastPathComponent
+                    self.updateNowPlaying()
 
                     self.status = "Downloaded: \(url.lastPathComponent)"
 
@@ -401,9 +404,26 @@ final class DownloaderModel: ObservableObject {
         let player = AVPlayer(url: file.url)
 
         previewPlayer = player
+        currentTitle = file.url.deletingPathExtension().lastPathComponent
+        updateNowPlaying()
         status = "Playing \(file.name)."
 
         player.play()
+    }
+
+    func updateNowPlaying(rate: Double = 1.0) {
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: currentTitle,
+            MPMediaItemPropertyArtist: "VOLT MEDIA",
+            MPNowPlayingInfoPropertyPlaybackRate: rate
+        ]
+        if let item = previewPlayer?.currentItem {
+            let duration = CMTimeGetSeconds(item.duration)
+            if duration.isFinite && duration > 0 {
+                info[MPMediaItemPropertyPlaybackDuration] = duration
+            }
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
     // MARK: Saved Files
@@ -468,7 +488,19 @@ final class YouTubeModel: ObservableObject {
     @Published var title = "Ready when you are"
     @Published var status = "Paste a YouTube video or music URL."
     @Published var embedURL: URL?
+    @Published var browseURL: URL? = URL(string: "https://www.youtube.com/feed/trending")
     @Published var loading = false
+
+    func search(_ query: String) {
+        let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        var components = URLComponents(string: "https://www.youtube.com/results")!
+        components.queryItems = [URLQueryItem(name: "search_query", value: clean)]
+        browseURL = components.url
+        status = "Showing YouTube search results for \(clean). Select a video in the official YouTube page."
+    }
+
+    func openCategory(_ category: String) { search(category) }
 
     func resolve() {
         let raw = link.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -517,6 +549,26 @@ struct YouTubeEmbedView: UIViewRepresentable {
     }
 }
 
+struct YouTubeBrowseView: UIViewRepresentable {
+    let url: URL
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        view.isOpaque = false
+        view.backgroundColor = .black
+        view.scrollView.backgroundColor = .black
+        view.load(URLRequest(url: url))
+        return view
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {
+        if view.url != url { view.load(URLRequest(url: url)) }
+    }
+}
+
 struct VOLTPlayerView: UIViewControllerRepresentable {
     let player: AVPlayer
     func makeUIViewController(context: Context) -> AVPlayerViewController {
@@ -557,6 +609,7 @@ struct ContentView: View {
     @State private var tab: VOLTTab = .youtube
     @State private var shareURL: URL?
     @State private var showShare = false
+    @State private var discoveryQuery = ""
 
     private let cyan = Color(red: 0.10, green: 0.92, blue: 0.98)
     private let violet = Color(red: 0.62, green: 0.30, blue: 1.0)
@@ -609,7 +662,7 @@ struct ContentView: View {
             .shadow(color: cyan.opacity(0.45), radius: 12)
             VStack(alignment: .leading, spacing: 1) {
                 Text("V O L T").font(.system(size: 18, weight: .black, design: .rounded)).foregroundColor(.white)
-                Text("MEDIA // NEON PLAYER").font(.system(size: 8, weight: .bold, design: .monospaced)).kerning(1.5).foregroundColor(cyan)
+                Text("MEDIA // NEON PLAYER").font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundColor(cyan)
             }
             Spacer()
             Image(systemName: "waveform")
@@ -627,7 +680,7 @@ struct ContentView: View {
                 Button { withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { tab = item } } label: {
                     VStack(spacing: 5) {
                         Image(systemName: item.icon).font(.system(size: 17, weight: .semibold))
-                        Text(item.rawValue.uppercased()).font(.system(size: 8, weight: .heavy, design: .rounded)).kerning(0.7)
+                        Text(item.rawValue.uppercased()).font(.system(size: 8, weight: .heavy, design: .rounded))
                     }
                     .foregroundColor(tab == item ? cyan : .white.opacity(0.43))
                     .frame(maxWidth: .infinity)
@@ -657,21 +710,21 @@ struct ContentView: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("NEXT-GEN MEDIA HUB").font(.system(size: 9, weight: .black, design: .monospaced)).kerning(2).foregroundColor(cyan)
+                Text("NEXT-GEN MEDIA HUB").font(.system(size: 9, weight: .black, design: .monospaced)).foregroundColor(cyan)
                 Spacer()
                 HStack(spacing: 5) { Circle().fill(Color.green).frame(width: 6, height: 6); Text("SYSTEM ONLINE").font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundColor(.white.opacity(0.6)) }
             }
             Text("YOUR MEDIA.\nYOUR UNIVERSE.")
                 .font(.system(size: 31, weight: .black, design: .rounded))
-                .kerning(-1)
+                
                 .foregroundColor(.white)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Stream it. Save it. Take it anywhere.")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(.white.opacity(0.58))
             HStack(spacing: 7) {
-                featurePill("4K READY", icon: "4k.tv", tint: cyan)
-                featurePill("BACKGROUND", icon: "headphones", tint: violet)
+                featurePill("ONLINE DISCOVERY", icon: "safari", tint: cyan)
+                featurePill("LOCAL BACKGROUND", icon: "headphones", tint: violet)
                 featurePill("YOUR LIBRARY", icon: "square.stack", tint: pink)
             }
             .padding(.top, 4)
@@ -705,8 +758,47 @@ struct ContentView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 17) {
                 hero
+                VStack(alignment: .leading, spacing: 11) {
+                    sectionTitle("DISCOVER & SEARCH", subtitle: "LIVE RESULTS FROM YOUTUBE")
+                    HStack(spacing: 9) {
+                        Image(systemName: "magnifyingglass").foregroundColor(cyan)
+                        TextField("Search videos, music, creators...", text: $discoveryQuery)
+                            .font(.system(size: 12, weight: .medium)).foregroundColor(.white)
+                            .autocapitalization(.none).disableAutocorrection(true)
+                            .onSubmit { youtube.search(discoveryQuery) }
+                        Button { youtube.search(discoveryQuery) } label: {
+                            Image(systemName: "arrow.right.circle.fill").font(.system(size: 22)).foregroundColor(cyan)
+                        }
+                        .disabled(discoveryQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    .padding(13).background(Color.white.opacity(0.055))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(cyan.opacity(0.28), lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(["Trending", "Music", "Gaming", "Technology", "News", "Sports", "Comedy"], id: \.self) { item in
+                                Button { youtube.openCategory(item == "Trending" ? "trending videos" : item) } label: {
+                                    Text(item.uppercased()).font(.system(size: 8, weight: .black, design: .monospaced))
+                                        .foregroundColor(item == "Trending" ? .black : cyan)
+                                        .padding(.horizontal, 12).padding(.vertical, 9)
+                                        .background(item == "Trending" ? cyan : cyan.opacity(0.09))
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
+                        }
+                    }
+                    if let browseURL = youtube.browseURL {
+                        YouTubeBrowseView(url: browseURL)
+                            .frame(height: 330)
+                            .clipShape(RoundedRectangle(cornerRadius: 17))
+                            .overlay(RoundedRectangle(cornerRadius: 17).stroke(violet.opacity(0.35), lineWidth: 1))
+                    }
+                    Text("Search and browse are provided by YouTube. Select videos in the official YouTube results page; playback restrictions are controlled by YouTube and iOS.")
+                        .font(.system(size: 9)).foregroundColor(.white.opacity(0.40))
+                }
                 HStack {
-                    sectionTitle("YOUTUBE STREAM", subtitle: "VIDEO • MUSIC • ON-DEMAND")
+                    sectionTitle("OPEN BY LINK", subtitle: "OFFICIAL YOUTUBE EMBEDDED PLAYER")
                     Spacer()
                     Text("ON-DEVICE PLAYER").font(.system(size: 8, weight: .black, design: .monospaced)).foregroundColor(violet)
                 }
@@ -736,8 +828,8 @@ struct ContentView: View {
                     }
                 }
                 HStack(spacing: 12) {
-                    featureTile("BACKGROUND", detail: "Audio continues", icon: "headphones", color: violet)
-                    featureTile("PICTURE-IN-PICTURE", detail: "Floating video", icon: "pip", color: pink)
+                    featureTile("LOCAL BACKGROUND", detail: "Supported AVPlayer media", icon: "headphones", color: violet)
+                    featureTile("PICTURE-IN-PICTURE", detail: "Compatible native video", icon: "pip", color: pink)
                 }
                 Text("YouTube opens through its official embedded player. This no-server build does not extract or download YouTube streams. Background playback and PiP are controlled by YouTube, the media source, and iOS.")
                     .font(.system(size: 9)).foregroundColor(.white.opacity(0.38)).fixedSize(horizontal: false, vertical: true)
@@ -751,7 +843,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("TIKTOK // DOWNLOADER").font(.system(size: 9, weight: .black, design: .monospaced)).kerning(1.8).foregroundColor(pink)
+                        Text("TIKTOK // DOWNLOADER").font(.system(size: 9, weight: .black, design: .monospaced)).foregroundColor(pink)
                         Text("Capture the moment.").font(.system(size: 27, weight: .black, design: .rounded)).foregroundColor(.white)
                         Text("Your existing TikTok workflow, upgraded.").font(.system(size: 11)).foregroundColor(.white.opacity(0.5))
                     }
@@ -833,8 +925,8 @@ struct ContentView: View {
                     emptyState("Start a stream or play a saved file. Your player will appear here.", icon: "waveform")
                 }
                 HStack(spacing: 12) {
-                    featureTile("BACKGROUND AUDIO", detail: "Lock-screen controls", icon: "headphones", color: cyan)
-                    featureTile("FLOATING VIDEO", detail: "Picture-in-Picture", icon: "pip", color: violet)
+                    featureTile("BACKGROUND AUDIO", detail: "Local / supported streams", icon: "headphones", color: cyan)
+                    featureTile("FLOATING VIDEO", detail: "AVPlayer PiP when supported", icon: "pip", color: violet)
                 }
             }
             .padding(18)
@@ -890,7 +982,7 @@ struct ContentView: View {
     private func sectionTitle(_ title: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title.uppercased()).font(.system(size: 13, weight: .black, design: .rounded)).foregroundColor(.white).lineLimit(2)
-            Text(subtitle).font(.system(size: 8, weight: .bold, design: .monospaced)).kerning(1.2).foregroundColor(cyan.opacity(0.75))
+            Text(subtitle).font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundColor(cyan.opacity(0.75))
         }
     }
 
@@ -958,17 +1050,17 @@ struct ContentView: View {
         commands.pauseCommand.isEnabled = true
         commands.togglePlayPauseCommand.isEnabled = true
         commands.playCommand.addTarget { _ in
-            DispatchQueue.main.async { self.model.previewPlayer?.play() }
+            DispatchQueue.main.async { self.model.previewPlayer?.play(); self.model.updateNowPlaying() }
             return .success
         }
         commands.pauseCommand.addTarget { _ in
-            DispatchQueue.main.async { self.model.previewPlayer?.pause() }
+            DispatchQueue.main.async { self.model.previewPlayer?.pause(); self.model.updateNowPlaying(rate: 0.0) }
             return .success
         }
         commands.togglePlayPauseCommand.addTarget { _ in
             DispatchQueue.main.async {
                 guard let player = self.model.previewPlayer else { return }
-                if player.timeControlStatus == .playing { player.pause() } else { player.play() }
+                if player.timeControlStatus == .playing { player.pause(); self.model.updateNowPlaying(rate: 0.0) } else { player.play(); self.model.updateNowPlaying() }
             }
             return .success
         }
