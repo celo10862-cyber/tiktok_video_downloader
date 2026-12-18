@@ -589,6 +589,7 @@ struct ContentView: View {
     @State private var shareURL: URL?
     @State private var showShare = false
     @State private var discoveryQuery = ""
+    @State private var playbackSpeed: Double = 1.0
 
     private let cyan = Color(red: 0.10, green: 0.92, blue: 0.98)
     private let violet = Color(red: 0.62, green: 0.30, blue: 1.0)
@@ -955,25 +956,184 @@ struct ContentView: View {
 
     private var playerPage: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                sectionTitle("NOW PLAYING", subtitle: "YOUR PERSONAL MEDIA DECK")
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("VOLT // PLAYER DECK")
+                            .font(.system(size: 9, weight: .black, design: .monospaced))
+                            .foregroundColor(cyan)
+                        Text("Now playing")
+                            .font(.system(size: 27, weight: .black, design: .rounded))
+                            .foregroundColor(.white)
+                    }
+                    Spacer()
+                    Image(systemName: "waveform.path")
+                        .font(.system(size: 25, weight: .bold))
+                        .foregroundColor(violet)
+                        .shadow(color: violet.opacity(0.7), radius: 12)
+                }
+
                 if let player = playback.player {
-                    VOLTPlayerView(player: player).frame(height: 255).clipShape(RoundedRectangle(cornerRadius: 20))
-                    Text(playback.title).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
-                } else if let embed = youtube.embedURL {
-                    YouTubeEmbedView(url: embed).frame(height: 255).clipShape(RoundedRectangle(cornerRadius: 20))
-                    Text(youtube.title).font(.system(size: 19, weight: .bold, design: .rounded)).foregroundColor(.white)
-                    Text(youtube.status).font(.system(size: 11)).foregroundColor(cyan)
+                    VStack(alignment: .leading, spacing: 14) {
+                        ZStack(alignment: .topTrailing) {
+                            VOLTPlayerView(player: player)
+                                .frame(height: 235)
+                                .clipShape(RoundedRectangle(cornerRadius: 20))
+                                .overlay(RoundedRectangle(cornerRadius: 20).stroke(cyan.opacity(0.45), lineWidth: 1))
+                                .shadow(color: cyan.opacity(0.12), radius: 18)
+                            HStack(spacing: 5) {
+                                Circle().fill(pink).frame(width: 6, height: 6)
+                                Text("VOLT LIVE DECK")
+                                    .font(.system(size: 8, weight: .black, design: .monospaced))
+                            }
+                            .padding(.horizontal, 9).padding(.vertical, 7)
+                            .background(Color.black.opacity(0.72))
+                            .clipShape(Capsule())
+                            .padding(10)
+                            .allowsHitTesting(false)
+                        }
+
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(playback.title)
+                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                                .lineLimit(2)
+                            Text(playback.isPlaying ? "PLAYING · BACKGROUND AUDIO READY" : "READY · VOLT MEDIA PLAYER")
+                                .font(.system(size: 8, weight: .black, design: .monospaced))
+                                .foregroundColor(cyan.opacity(0.85))
+                        }
+
+                        VStack(spacing: 5) {
+                            Slider(value: Binding(
+                                get: { playback.progress },
+                                set: { playback.seek(to: $0 * max(playback.duration, 0)) }
+                            ), in: 0...1)
+                            .accentColor(cyan)
+                            HStack {
+                                Text(playerTime(playback.elapsed))
+                                Spacer()
+                                Text(playerTime(playback.duration))
+                            }
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundColor(.white.opacity(0.48))
+                        }
+
+                        HStack(spacing: 0) {
+                            Spacer()
+                            Button { playback.seek(by: -15) } label: {
+                                Image(systemName: "gobackward.15")
+                                    .font(.system(size: 25, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.85))
+                            }
+                            Spacer()
+                            Button { playback.togglePlayback() } label: {
+                                Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 23, weight: .black))
+                                    .foregroundColor(.black)
+                                    .frame(width: 62, height: 62)
+                                    .background(LinearGradient(colors: [cyan, Color(red: 0.30, green: 0.76, blue: 1)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .clipShape(Circle())
+                                    .shadow(color: cyan.opacity(0.45), radius: 15)
+                            }
+                            Spacer()
+                            Button { playback.seek(by: 15) } label: {
+                                Image(systemName: "goforward.15")
+                                    .font(.system(size: 25, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.85))
+                            }
+                            Spacer()
+                        }
+                        .padding(.vertical, 3)
+
+                        HStack(spacing: 10) {
+                            Image(systemName: "speaker.fill").foregroundColor(cyan).font(.system(size: 11))
+                            Slider(value: Binding(
+                                get: { Double(player.volume) },
+                                set: { player.volume = Float($0) }
+                            ), in: 0...1)
+                            .accentColor(violet)
+                            Image(systemName: "speaker.wave.3.fill").foregroundColor(violet).font(.system(size: 11))
+                            Menu {
+                                ForEach([0.5, 0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { speed in
+                                    Button {
+                                        playbackSpeed = speed
+                                        if playback.isPlaying { player.playImmediately(atRate: Float(speed)) }
+                                        playback.updateNowPlaying(rate: speed)
+                                    } label: {
+                                        if playbackSpeed == speed {
+                                            Label("\(speed, specifier: "%.2g")×", systemImage: "checkmark")
+                                        } else {
+                                            Text("\(speed, specifier: "%.2g")×")
+                                        }
+                                    }
+                                }
+                            } label: {
+                                Text("\(playbackSpeed, specifier: "%.2g")×")
+                                    .font(.system(size: 10, weight: .black, design: .monospaced))
+                                    .foregroundColor(cyan)
+                                    .padding(.horizontal, 10).padding(.vertical, 8)
+                                    .background(cyan.opacity(0.10))
+                                    .clipShape(Capsule())
+                            }
+                        }
+
+                        if let error = playback.playbackError {
+                            Text(error)
+                                .font(.system(size: 10))
+                                .foregroundColor(pink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(15)
+                    .background(Color.white.opacity(0.045))
+                    .overlay(RoundedRectangle(cornerRadius: 22).stroke(LinearGradient(colors: [cyan.opacity(0.35), violet.opacity(0.22), pink.opacity(0.18)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 22))
                 } else {
-                    emptyState("Start a stream or play a saved file. Your player will appear here.", icon: "waveform")
+                    VStack(spacing: 12) {
+                        Image(systemName: "waveform.badge.plus")
+                            .font(.system(size: 42, weight: .light))
+                            .foregroundColor(cyan)
+                            .shadow(color: cyan.opacity(0.45), radius: 14)
+                        Text("YOUR DECK IS READY")
+                            .font(.system(size: 13, weight: .black, design: .monospaced))
+                            .foregroundColor(.white)
+                        Text("Play a downloaded video or an authorized media URL to unlock the VOLT controls.")
+                            .font(.system(size: 10))
+                            .foregroundColor(.white.opacity(0.48))
+                            .multilineTextAlignment(.center)
+                        Button {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) { tab = .tiktok }
+                        } label: {
+                            Label("OPEN DOWNLOADS", systemImage: "arrow.down.circle.fill")
+                                .font(.system(size: 10, weight: .black, design: .monospaced))
+                                .foregroundColor(.black)
+                                .padding(.horizontal, 16).padding(.vertical, 12)
+                                .background(cyan).clipShape(Capsule())
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 42).padding(.horizontal, 22)
+                    .background(Color.white.opacity(0.045))
+                    .overlay(RoundedRectangle(cornerRadius: 22).stroke(cyan.opacity(0.25), lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 22))
                 }
-                HStack(spacing: 12) {
-                    featureTile("BACKGROUND AUDIO", detail: "Local / supported streams", icon: "headphones", color: cyan)
-                    featureTile("FLOATING VIDEO", detail: "AVPlayer PiP when supported", icon: "pip", color: violet)
+
+                HStack(spacing: 10) {
+                    featureTile("BACKGROUND AUDIO", detail: "Supported media", icon: "headphones", color: cyan)
+                    featureTile("PICTURE-IN-PICTURE", detail: "Native AVPlayer", icon: "pip", color: violet)
                 }
+                Text("VOLT controls work with local files and authorized direct media. YouTube remains in its official embedded player and controls its own background and PiP support.")
+                    .font(.system(size: 9)).foregroundColor(.white.opacity(0.38))
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(18)
         }
+    }
+
+    private func playerTime(_ seconds: Double) -> String {
+        guard seconds.isFinite && seconds >= 0 else { return "0:00" }
+        let total = Int(seconds)
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 
     private var libraryPage: some View {
