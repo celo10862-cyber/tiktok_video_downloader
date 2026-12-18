@@ -74,9 +74,7 @@ final class DownloaderModel: ObservableObject {
         loading = true
         options = []
 
-        VOLTPlaybackManager.shared.stop()
-        previewPlayer = nil
-
+        // Keep current media playing while a new TikTok lookup runs.
         status = "Looking up TikTok video..."
 
         var request = URLRequest(url: api)
@@ -959,7 +957,7 @@ struct ContentView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 sectionTitle("NOW PLAYING", subtitle: "YOUR PERSONAL MEDIA DECK")
-                if let player = model.previewPlayer {
+                if let player = playback.player {
                     VOLTPlayerView(player: player).frame(height: 255).clipShape(RoundedRectangle(cornerRadius: 20))
                     Text(playback.title).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
                 } else if let embed = youtube.embedURL {
