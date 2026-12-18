@@ -74,7 +74,7 @@ final class DownloaderModel: ObservableObject {
         loading = true
         options = []
 
-        previewPlayer?.pause()
+        VOLTPlaybackManager.shared.stop()
         previewPlayer = nil
 
         status = "Looking up TikTok video..."
@@ -324,16 +324,12 @@ final class DownloaderModel: ObservableObject {
 
                     self.refreshFiles()
 
-                    let player = AVPlayer(url: url)
-
-                    self.previewPlayer?.pause()
-                    self.previewPlayer = player
                     self.currentTitle = url.deletingPathExtension().lastPathComponent
-                    self.updateNowPlaying()
-
+                    self.previewPlayer = VOLTPlaybackManager.shared.play(
+                        url: url,
+                        title: self.currentTitle
+                    )
                     self.status = "Downloaded: \(url.lastPathComponent)"
-
-                    player.play()
 
                 case .failure(let error):
 
@@ -398,32 +394,16 @@ final class DownloaderModel: ObservableObject {
     // MARK: Playback
 
     func play(_ file: SavedFile) {
-
-        previewPlayer?.pause()
-
-        let player = AVPlayer(url: file.url)
-
-        previewPlayer = player
         currentTitle = file.url.deletingPathExtension().lastPathComponent
-        updateNowPlaying()
+        previewPlayer = VOLTPlaybackManager.shared.play(
+            url: file.url,
+            title: currentTitle
+        )
         status = "Playing \(file.name)."
-
-        player.play()
     }
 
     func updateNowPlaying(rate: Double = 1.0) {
-        var info: [String: Any] = [
-            MPMediaItemPropertyTitle: currentTitle,
-            MPMediaItemPropertyArtist: "VOLT MEDIA",
-            MPNowPlayingInfoPropertyPlaybackRate: rate
-        ]
-        if let item = previewPlayer?.currentItem {
-            let duration = CMTimeGetSeconds(item.duration)
-            if duration.isFinite && duration > 0 {
-                info[MPMediaItemPropertyPlaybackDuration] = duration
-            }
-        }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        VOLTPlaybackManager.shared.updateNowPlaying(rate: rate)
     }
 
     // MARK: Saved Files
@@ -606,6 +586,7 @@ private enum VOLTTab: String, CaseIterable {
 struct ContentView: View {
     @StateObject private var model = DownloaderModel()
     @StateObject private var youtube = YouTubeModel()
+    @StateObject private var playback = VOLTPlaybackManager.shared
     @State private var tab: VOLTTab = .youtube
     @State private var shareURL: URL?
     @State private var showShare = false
@@ -630,6 +611,10 @@ struct ContentView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if playback.player != nil {
+                    miniPlayerBar
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
                 bottomBar
             }
         }
@@ -672,6 +657,66 @@ struct ContentView: View {
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 12)
+    }
+
+    private var miniPlayerBar: some View {
+        VStack(spacing: 7) {
+            HStack(spacing: 10) {
+                Image(systemName: "waveform.circle.fill")
+                    .font(.system(size: 25))
+                    .foregroundColor(cyan)
+                    .shadow(color: cyan.opacity(0.55), radius: 8)
+                Button {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { tab = .player }
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(playback.title)
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                        Text(playback.isPlaying ? "NOW PLAYING · BACKGROUND READY" : "PAUSED · VOLT PLAYER")
+                            .font(.system(size: 7, weight: .black, design: .monospaced))
+                            .foregroundColor(cyan.opacity(0.8))
+                            .lineLimit(1)
+                    }
+                }
+                .buttonStyle(PlainButtonStyle())
+                Spacer(minLength: 2)
+                Button { playback.seek(by: -15) } label: {
+                    Image(systemName: "gobackward.15").font(.system(size: 16, weight: .semibold)).foregroundColor(.white.opacity(0.75))
+                }
+                Button { playback.togglePlayback() } label: {
+                    Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 15, weight: .black))
+                        .foregroundColor(.black)
+                        .frame(width: 34, height: 34)
+                        .background(cyan)
+                        .clipShape(Circle())
+                        .shadow(color: cyan.opacity(0.35), radius: 8)
+                }
+                Button { playback.seek(by: 15) } label: {
+                    Image(systemName: "goforward.15").font(.system(size: 16, weight: .semibold)).foregroundColor(.white.opacity(0.75))
+                }
+                Button {
+                    playback.stop()
+                    model.previewPlayer = nil
+                    model.status = "Playback stopped."
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .black)).foregroundColor(.white.opacity(0.5))
+                        .padding(.leading, 3)
+                }
+            }
+            ProgressView(value: playback.progress)
+                .progressViewStyle(LinearProgressViewStyle(tint: cyan))
+                .frame(height: 2)
+            if let error = playback.playbackError {
+                Text(error).font(.system(size: 8)).foregroundColor(pink).lineLimit(2)
+            }
+        }
+        .padding(.horizontal, 15)
+        .padding(.vertical, 9)
+        .background(Color(red: 0.035, green: 0.045, blue: 0.085))
+        .overlay(Rectangle().fill(cyan.opacity(0.22)).frame(height: 1), alignment: .top)
     }
 
     private var bottomBar: some View {
@@ -914,13 +959,13 @@ struct ContentView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 sectionTitle("NOW PLAYING", subtitle: "YOUR PERSONAL MEDIA DECK")
-                if let embed = youtube.embedURL {
+                if let player = model.previewPlayer {
+                    VOLTPlayerView(player: player).frame(height: 255).clipShape(RoundedRectangle(cornerRadius: 20))
+                    Text(playback.title).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                } else if let embed = youtube.embedURL {
                     YouTubeEmbedView(url: embed).frame(height: 255).clipShape(RoundedRectangle(cornerRadius: 20))
                     Text(youtube.title).font(.system(size: 19, weight: .bold, design: .rounded)).foregroundColor(.white)
                     Text(youtube.status).font(.system(size: 11)).foregroundColor(cyan)
-                } else if let player = model.previewPlayer {
-                    VOLTPlayerView(player: player).frame(height: 255).clipShape(RoundedRectangle(cornerRadius: 20))
-                    Text("TikTok preview").font(.system(size: 18, weight: .bold)).foregroundColor(.white)
                 } else {
                     emptyState("Start a stream or play a saved file. Your player will appear here.", icon: "waveform")
                 }
@@ -1040,30 +1085,7 @@ struct ContentView: View {
     }
 
     private func configureAudioSession() {
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .default, options: [.allowAirPlay, .allowBluetoothA2DP])
-            try session.setActive(true)
-        } catch { print("Audio session configuration failed: \(error)") }
-        let commands = MPRemoteCommandCenter.shared()
-        commands.playCommand.isEnabled = true
-        commands.pauseCommand.isEnabled = true
-        commands.togglePlayPauseCommand.isEnabled = true
-        commands.playCommand.addTarget { _ in
-            DispatchQueue.main.async { self.model.previewPlayer?.play(); self.model.updateNowPlaying() }
-            return .success
-        }
-        commands.pauseCommand.addTarget { _ in
-            DispatchQueue.main.async { self.model.previewPlayer?.pause(); self.model.updateNowPlaying(rate: 0.0) }
-            return .success
-        }
-        commands.togglePlayPauseCommand.addTarget { _ in
-            DispatchQueue.main.async {
-                guard let player = self.model.previewPlayer else { return }
-                if player.timeControlStatus == .playing { player.pause(); self.model.updateNowPlaying(rate: 0.0) } else { player.play(); self.model.updateNowPlaying() }
-            }
-            return .success
-        }
+        playback.configure()
     }
 }
 
